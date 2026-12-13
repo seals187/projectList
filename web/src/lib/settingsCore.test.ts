@@ -12,8 +12,11 @@ describe('appearance', () => {
   });
 
   it('defaults and validation of the appearance prefs', () => {
-    expect(readAppearance({})).toEqual({ accent: 'violet', glass: true, dimBg: false, dimContent: 'off', density: 'normal', scale: 1 });
-    expect(readAppearance({ accent: 'teal', glass: false, dimBg: true, dimContent: 'medium', density: 'airy', scale: 0.9 })).toEqual({ accent: 'teal', glass: false, dimBg: true, dimContent: 'medium', density: 'airy', scale: 0.9 });
+    expect(readAppearance({})).toEqual({ accent: 'violet', glass: true, dimBg: false, dimContent: 'off', boardGlass: 0, density: 'normal', scale: 1 });
+    expect(readAppearance({ accent: 'teal', glass: false, dimBg: true, dimContent: 'medium', boardGlass: 35, density: 'airy', scale: 0.9 })).toEqual({ accent: 'teal', glass: false, dimBg: true, dimContent: 'medium', boardGlass: 35, density: 'airy', scale: 0.9 });
+    // board column transparency: 5 % steps within 0–90 %, anything else opaque
+    for (const bad of [33, 95, -5, '20', 2.5]) expect(readAppearance({ boardGlass: bad }).boardGlass).toBe(0);
+    expect(readAppearance({ boardGlass: 90 }).boardGlass).toBe(90);
     expect(readAppearance({ dimContent: 'extreme' }).dimContent).toBe('off');
     expect(readAppearance({ accent: 'gold', density: 'x', scale: 3 })).toMatchObject({ accent: 'violet', density: 'normal', scale: 1 });
   });
@@ -29,6 +32,8 @@ describe('appearance', () => {
     expect(parseUi(null)).toEqual({});
     expect(parseUi([1])).toEqual({});
     expect(parseUi({ theme: 'dim', lang: 'fr', prefs: { accent: 'red', dimContent: 'strong', zoom: 2, noteWidth: 300 } })).toEqual({ theme: 'dark', lang: 'fr', prefs: { accent: 'red', dimContent: 'strong' } });
+    // the sidebar section "My lists" follows the user to every device
+    expect(parseUi({ prefs: { sidebarMyLists: false } })).toEqual({ prefs: { sidebarMyLists: false } });
   });
 });
 

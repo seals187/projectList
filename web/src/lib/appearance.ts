@@ -1,4 +1,4 @@
-// Appearance settings (Settings → Appearance): accent color, glass effect,
+// Appearance settings (Settings → Appearance): accent color, glass effect, board column transparency,
 // darkened background image, density and app font size. Pure helpers and
 // constants (testable); the values live in `prefs` (state.svelte.ts) and are
 // synced across devices via the pref "ui" (uiSync.svelte.ts).
@@ -23,6 +23,10 @@ export const DENSITIES: readonly Density[] = ['compact', 'normal', 'airy'];
 export type DimContent = 'off' | 'light' | 'medium' | 'strong';
 export const DIM_CONTENT: readonly DimContent[] = ['off', 'light', 'medium', 'strong'];
 export const DIM_ALPHA: Record<DimContent, number> = { off: 0, light: 0.07, medium: 0.14, strong: 0.24 };
+
+// transparency of the board columns over the background: 0 % (opaque) to 90 % in 5 % steps
+export const BOARD_GLASS_MAX = 90;
+export const BOARD_GLASS_STEP = 5;
 
 // app font size: 80 % to 120 % in 5 % steps (rounded so values compare exactly)
 export const SCALE_STEPS: readonly number[] = Array.from({ length: 9 }, (_, i) => Math.round(80 + i * 5) / 100);
@@ -51,6 +55,7 @@ export const UI_PREF_KEYS = [
   'glass',
   'dimBg',
   'dimContent',
+  'boardGlass',
   'density',
   'scale',
   'font',
@@ -60,6 +65,8 @@ export const UI_PREF_KEYS = [
   'gridLines',
   'codeBg',
   'overviewDefault',
+  'sidebarMyLists',
+  'compactHeader',
   'pageZoom'
 ] as const;
 export type UiPrefKey = (typeof UI_PREF_KEYS)[number];
@@ -91,9 +98,15 @@ export function readAppearance(p: Record<string, unknown>) {
     glass: p.glass !== false,
     dimBg: p.dimBg === true,
     dimContent: DIM_CONTENT.includes(p.dimContent as DimContent) ? (p.dimContent as DimContent) : 'off',
+    boardGlass: parseBoardGlass(p.boardGlass),
     density: DENSITIES.includes(p.density as Density) ? (p.density as Density) : 'normal',
     scale: SCALE_STEPS.includes(p.scale as number) ? (p.scale as number) : 1
   };
+}
+
+/** Board column transparency: a multiple of 5 within 0–90 %; anything else is 0 (opaque). */
+export function parseBoardGlass(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= BOARD_GLASS_MAX && v % BOARD_GLASS_STEP === 0 ? v : 0;
 }
 
 /** Applies accent, density, font size and glass to <html> (also done by theme.js before the first render). */

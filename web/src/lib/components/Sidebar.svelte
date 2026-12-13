@@ -5,7 +5,7 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { api } from '$lib/api';
-  import { overviewView, toggleSidebar } from '$lib/state.svelte';
+  import { overviewView, prefs, toggleSidebar } from '$lib/state.svelte';
   import { canWrite, session } from '$lib/session.svelte';
   import { sidebar } from '$lib/workspace.svelte';
   import { setTheme, theme } from '$lib/theme.svelte';
@@ -134,7 +134,8 @@
 <nav class="flex h-full flex-col text-sm">
   <!-- Header: logo, name, subtitle, collapse -->
   <div class="flex items-center gap-2.5 pt-4 pr-3 pb-3 pl-4">
-    <a href="/" class="flex min-w-0 flex-1 items-center gap-2.5">
+    <!-- the logo opens the overview like "Overview" below (unfiltered) -->
+    <a href="/" class="flex min-w-0 flex-1 items-center gap-2.5" onclick={resetFilters} data-testid="logo-home">
       <img src="/favicon.svg" alt="" width="30" height="30" class="shrink-0" />
       <span class="min-w-0">
         <span class="block truncate text-[15px] leading-tight font-semibold tracking-tight">ProjectList</span>
@@ -201,8 +202,8 @@
       </div>
     {/snippet}
 
-    <!-- My lists: the user's own personal lists, most recently changed first -->
-    {#if mine.length}
+    <!-- My lists: the user's own personal lists, most recently changed first (can be turned off in Settings → Appearance) -->
+    {#if prefs.sidebarMyLists && mine.length}
       {@render sectionHead('lists', t('nav.myLists'))}
       {#if !closedSections.lists}
         <ul class="space-y-px" data-testid="my-lists">

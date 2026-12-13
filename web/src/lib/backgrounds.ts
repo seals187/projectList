@@ -31,10 +31,15 @@ export const GRADIENTS: { id: string; css: string }[] = [
   ['#e8174f', '#ff7092']
 ].map((c, i) => ({ id: `g${i + 1}`, css: `linear-gradient(135deg, ${c.join(', ')})` }));
 
+// Images are cached for a year by URL. Until migration 00034 an id could be given to
+// a new image after the newest was deleted, so browsers may hold a wrong image for
+// such an id: a new "v" makes them load every image once more.
+const IMAGE_VERSION = 2;
+
 /** CSS for a background value (gradient or image URL); '' = none. */
 export function backgroundCss(value: string | undefined | null): string {
   if (!value) return '';
-  if (value.startsWith('img:')) return `url(/api/backgrounds/${encodeURIComponent(value.slice(4))})`;
+  if (value.startsWith('img:')) return `url(/api/backgrounds/${encodeURIComponent(value.slice(4))}?v=${IMAGE_VERSION})`;
   return GRADIENTS.find((g) => g.id === value)?.css ?? '';
 }
 

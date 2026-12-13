@@ -32,13 +32,18 @@ export function pageState<S extends Spec>(name: string, spec: S, ext: Record<str
   const key = storageKey(name);
   const extSpec: Spec = Object.fromEntries(Object.entries(ext).map(([k, f]) => [k, { def: f.def, url: f.url }]));
   const urlSpec: Spec = { ...spec, ...extSpec };
-  const st = $state(initial(spec, read(key), page.url.search)) as Values<S>;
-  let written = normQuery(page.url.search);
+  // kept fields are always in the address: going back to it shows that value again
+  const kept = new Set(Object.entries(ext).filter(([, f]) => f.keep).map(([k]) => k));
+  // the real address: after going back in the history, page.url is the address the entry
+  // was opened with, without what replaceState added later (e.g. ?view=cards)
+  const startSearch = typeof location === 'undefined' ? page.url.search : location.search;
+  const st = $state(initial(spec, read(key), startSearch)) as Values<S>;
+  let written = normQuery(startSearch);
 
   const applyExt = (vals: Record<string, unknown>) => {
     for (const [k, f] of Object.entries(ext)) if (k in vals) f.set(vals[k] as never);
   };
-  applyExt(fromQuery(page.url.search, extSpec)); // a shared link wins over the stored filters
+  applyExt(fromQuery(startSearch, extSpec)); // a shared link wins over the stored filters
 
   // save + mirror into the URL
   $effect(() => {
@@ -49,7 +54,7 @@ export function pageState<S extends Spec>(name: string, spec: S, ext: Record<str
     } catch {
       /* ignore */
     }
-    const q = toQuery({ ...snap, ...extVals } as Values<Spec>, urlSpec);
+    const q = toQuery({ ...snap, ...extVals } as Values<Spec>, urlSpec, kept);
     untrack(() => {
       // compare with the real address: page.url is not updated by replaceState
       // (shallow routing), so after one rewrite it would be stale and a later

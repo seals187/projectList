@@ -238,6 +238,19 @@ html[data-heading='sans'] { --font-serif: var(--font-sans); }
 @utility ph-chip-off {
   @apply bg-[#f3f4f6] text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white;
 }
+/* compact header (PageHeaderCompact.svelte): icon buttons and the chips of the filter panel */
+@utility ph-icon-btn {
+  @apply inline-flex size-[2.125rem] shrink-0 items-center justify-center rounded-[9px] text-[#6b7280] transition-colors hover:bg-white hover:text-zinc-900 hover:shadow-xs dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100;
+}
+@utility ph-icon-btn-on {
+  @apply bg-white text-accent-700 shadow-xs ring-1 ring-accent-400/60 dark:bg-zinc-900 dark:text-accent-300 dark:ring-accent-500/40;
+}
+@utility ph-pick {
+  @apply inline-flex h-7 items-center gap-1 rounded-full bg-zinc-200/60 px-2.5 text-[12.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700;
+}
+@utility ph-pick-on {
+  @apply bg-accent-500/12 text-accent-700 ring-1 ring-accent-500/50 ring-inset hover:bg-accent-500/20 dark:bg-accent-400/20 dark:text-accent-200 dark:ring-accent-400/40;
+}
 @utility ph-muted-icon {
   @apply text-[#6b7280] dark:text-zinc-400;
 }
@@ -382,6 +395,13 @@ main.has-bg :is(.surface, .card) {
   border-color: transparent;
 }
 .dark main.has-bg :is(.surface, .card) { background-color: var(--color-zinc-900); }
+/* Board columns (OverviewBoard): transparency from Settings → Appearance, set on each
+   column as --board-col-alpha (1 = as opaque as usual). Without an image a light shade
+   (zinc-100 / zinc-900 veil), over an image the surface color. */
+.board-col { background-color: rgb(244 244 245 / calc(0.7 * var(--board-col-alpha, 1))); }
+.dark .board-col { background-color: rgb(24 24 27 / calc(0.6 * var(--board-col-alpha, 1))); }
+main.has-bg .surface.board-col { background-color: rgb(255 255 255 / var(--board-col-alpha, 1)); }
+.dark main.has-bg .surface.board-col { background-color: rgb(24 24 27 / var(--board-col-alpha, 1)); }
 /* the page header card stays light glass over the image (PageHeader) */
 main.has-bg .ph-card { background-color: rgb(247 247 250 / 0.8); }
 .dark main.has-bg .ph-card { background-color: rgb(39 39 42 / 0.72); }

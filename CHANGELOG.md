@@ -8,6 +8,43 @@ Changes until the next release are collected under **Unreleased**.
 
 ## [Unreleased]
 
+## [0.2.5] – 2026-12-14
+
+### Added
+
+- Settings → Appearance → Sidebar: the section "My lists" in the sidebar can be turned off (synced to all your
+  devices)
+- Settings → Appearance → Layout → "Compact page header": Overview, My tasks, Lists, Customers, Templates, Archive
+  and Reporting show the views, search, filters, sorting, display options, "Save view" and the main action as icons in
+  one row (with tooltips); filters open in a panel with chips per filter and apply together with its button
+- Settings → Appearance → Background: a slider makes the board columns (status, customer or person) transparent in
+  5 % steps up to 90 %, so the background image shines through (synced to all your devices)
+
+### Changed
+
+- Calendar: a project with a start date is one bar from its start to its due date (before only on the due date),
+  in its customer's color, with "‹" / "›" where it goes on in the week before or after; a legend shows the
+  customer colors, blocked projects are outlined in red with "Blocked"; a week shows up to four bars, "+N more"
+  opens it. Dragging a bar to another day moves the whole period
+- Timeline: bars in the customer's color with the progress ("80%", "45% · blocked") at the start of the bar, the
+  filled part showing how much is done; a red "Today" line; rows can be grouped by customer, status or person
+  responsible (or not at all) and groups collapse; zoom is now Week / Month / Quarter, the header shows calendar
+  weeks
+- Clicking the ProjectList logo opens the unfiltered overview, like "Overview" (on phones too)
+
+- Lists page: search, list filters, "New list" and "From template" are in the page header like on the other main
+  pages
+
+### Fixed
+
+- Background images: picking an image sometimes showed a different one (an image deleted earlier). After the newest
+  image was deleted, the next upload got its number, and browsers kept showing the old image they had cached under
+  it. Numbers are no longer reused, browsers load all images once more, and deleting an image also removes it as
+  anyone's own background
+- Going back in the history (back button, Alt + ←) to the overview in the "Cards" view showed the view used last
+  (e.g. the board) instead of the cards
+- List overview: in the "Steps" column the number of done steps was larger than the rest (e.g. the 4 in 4/6)
+
 ## [0.2.4] – 2026-12-13
 
 ### Added
@@ -690,7 +727,8 @@ First version.
   JetBrains Mono; no external requests
 - Checkbox left or right, square or round; code block background light grey, dark grey or black
 
-[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/seals187/projectList/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/seals187/projectList/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/seals187/projectList/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/seals187/projectList/compare/v0.2.1...v0.2.2

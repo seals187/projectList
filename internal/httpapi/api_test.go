@@ -1505,3 +1505,43 @@ func TestBackgrounds(t *testing.T) {
 		t.Fatalf("referenz nicht entfernt: %+v", s.Customers[0].Projects[0])
 	}
 }
+
+// A deleted image leaves no trace: users who had it as their own background
+// fall back to none, and its id is never given to a new image (browsers cache
+// images by id for a year, so a reused id would show the deleted image).
+func TestBackgroundDeleteNoReuse(t *testing.T) {
+	e := newEnv(t)
+	admin := e.user("admin@example.com", "admin")
+	viewer := e.user("viewer@example.com", "viewer")
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	var png bytes.Buffer
+	if err := pngenc.Encode(&png, img); err != nil {
+		t.Fatal(err)
+	}
+	upload := func() int64 {
+		t.Helper()
+		st, _ := admin.upload("/api/backgrounds", "bg.png", png.Bytes())
+		expect(t, "hochladen", st, 201)
+		var list []struct {
+			ID int64 `json:"id"`
+		}
+		admin.do("GET", "/api/backgrounds", nil, &list)
+		return list[0].ID // newest first
+	}
+	upload()
+	last := upload()
+	ref := fmt.Sprintf(`"img:%d"`, last)
+	expect(t, "eigener hintergrund", viewer.do("PUT", "/api/prefs/background", fmt.Sprintf("img:%d", last), nil), 204)
+
+	expect(t, "löschen", admin.do("DELETE", fmt.Sprintf("/api/backgrounds/%d", last), nil, nil), 204)
+	var s struct {
+		Prefs map[string]json.RawMessage `json:"prefs"`
+	}
+	viewer.do("GET", "/api/sidebar", nil, &s)
+	if got := string(s.Prefs["background"]); got == ref {
+		t.Fatalf("eigener hintergrund zeigt noch das gelöschte bild: %s", got)
+	}
+	if next := upload(); next == last {
+		t.Fatalf("id %d des gelöschten bildes wieder vergeben", last)
+	}
+}

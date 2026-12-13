@@ -1,13 +1,14 @@
 <script lang="ts">
   // Settings → Appearance: language, color scheme, accent color, background
-  // (image, glass effect, darken), density and app font size. Everything is
-  // applied immediately and synced to all devices of the user (pref "ui").
+  // (image, glass effect, darken, board column transparency), density, app
+  // font size and the sidebar section "My lists". Everything is applied
+  // immediately and synced to all devices of the user (pref "ui").
   import { errorText } from '$lib/api';
   import { i18n, LANGS, setLang, t } from '$lib/i18n.svelte';
   import { prefs, setPref } from '$lib/state.svelte';
   import { setTheme, theme } from '$lib/theme.svelte';
   import { toast } from '$lib/toasts.svelte';
-  import { ACCENT_SWATCH, ACCENTS, DENSITIES, DIM_CONTENT, SCALE_STEPS, stepScale, THEME_CHOICES } from '$lib/appearance';
+  import { ACCENT_SWATCH, ACCENTS, BOARD_GLASS_MAX, BOARD_GLASS_STEP, DENSITIES, DIM_CONTENT, SCALE_STEPS, stepScale, THEME_CHOICES } from '$lib/appearance';
   import { pushUi } from '$lib/uiSync.svelte';
   import { backgroundCss, setUserBackground, userBackground } from '$lib/backgrounds';
   import SettingsShell from '$lib/components/SettingsShell.svelte';
@@ -85,6 +86,19 @@
       <SetRow title={t('set.dimContent')} desc={t('set.dimContent.desc')}>
         <Seg label={t('set.dimContent')} options={DIM_CONTENT.map((d) => ({ value: d, label: t(`set.dimContent.${d}`) }))} value={prefs.dimContent} onchange={(v) => setPref('dimContent', v)} />
       </SetRow>
+      <SetRow title={t('set.boardGlass')} desc={t('set.boardGlass.desc')}>
+        <input
+          type="range"
+          class="w-40 accent-accent-600"
+          min="0"
+          max={BOARD_GLASS_MAX}
+          step={BOARD_GLASS_STEP}
+          value={prefs.boardGlass}
+          oninput={(e) => setPref('boardGlass', Number(e.currentTarget.value))}
+          aria-label={t('set.boardGlass')}
+          data-testid="board-glass" />
+        <span class="w-12 text-right text-[15px] font-semibold tabular-nums">{prefs.boardGlass} %</span>
+      </SetRow>
     </SetCard>
 
     <SetCard title={t('set.density')}>
@@ -101,6 +115,15 @@
         <button type="button" class="btn-outline size-9 p-0!" onclick={() => setPref('scale', stepScale(prefs.scale, 1))} disabled={prefs.scale >= SCALE_STEPS[SCALE_STEPS.length - 1]} aria-label={t('editor.larger')}>
           <Icon name="plus" size={14} />
         </button>
+      </SetRow>
+    </SetCard>
+
+    <SetCard title={t('set.layout')}>
+      <SetRow title={t('set.compactHeader')} desc={t('set.compactHeader.desc')}>
+        <Switch label={t('set.compactHeader')} checked={prefs.compactHeader} onchange={(v) => setPref('compactHeader', v)} />
+      </SetRow>
+      <SetRow title={t('nav.myLists')} desc={t('set.sidebarMyLists.desc')}>
+        <Switch label={t('nav.myLists')} checked={prefs.sidebarMyLists} onchange={(v) => setPref('sidebarMyLists', v)} />
       </SetRow>
     </SetCard>
   </div>

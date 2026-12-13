@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -96,8 +97,8 @@ func (s *Server) getBackground(w http.ResponseWriter, r *http.Request, u authz.U
 	return nil
 }
 
-// DELETE /api/backgrounds/{id}: uploader or admin. Customers and projects
-// using it fall back to no background.
+// DELETE /api/backgrounds/{id}: uploader or admin. Customers, projects and users
+// (own background) using it fall back to no background.
 func (s *Server) deleteBackground(w http.ResponseWriter, r *http.Request, u authz.User) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -116,6 +117,9 @@ func (s *Server) deleteBackground(w http.ResponseWriter, r *http.Request, u auth
 			return err
 		}
 		if err := q.ClearProjectBackgroundRefs(r.Context(), ref); err != nil {
+			return err
+		}
+		if err := q.ClearUserBackgroundRefs(r.Context(), sql.NullString{String: ref, Valid: true}); err != nil {
 			return err
 		}
 		return q.DeleteBackground(r.Context(), id)

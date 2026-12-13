@@ -4,6 +4,7 @@ import {
   boardDropOrder,
   buildOverview,
   calendarDays,
+  calendarSpan,
   checklistOpen,
   customerCards,
   customerProgress,
@@ -29,7 +30,6 @@ import {
   sortOverview,
   taskGroups,
   timelineRange,
-  timelineRows,
   type OvCustomer,
   type TaskQuery
 } from './projectQuery';
@@ -270,11 +270,9 @@ describe('cards, timeline, calendar', () => {
     expect(cards[1]).toMatchObject({ overdue: 0, open: 6, next: '2026-12-03' });
   });
 
-  it('timeline: range from start (or creation) to due, rows by start then name', () => {
+  it('timeline: range from start (or creation) to due (rows: schedule.test.ts)', () => {
     expect(timelineRange(proj(1, { start_date: '2026-11-10', due_date: '2026-11-05' }))).toEqual([toDay('2026-11-05'), toDay('2026-11-10')]);
     expect(timelineRange(proj(1))).toEqual([toDay('2026-11-01'), toDay('2026-11-01')]);
-    const rows = timelineRows(ov([cust(1, 'A', [proj(1, { name: 'b', start_date: '2026-11-03' }), proj(2, { name: 'a', start_date: '2026-11-03' }), proj(3, { name: 'c' })])]));
-    expect(rows[0].projects.map((p) => p.name)).toEqual(['c', 'a', 'b']);
   });
 
   it('calendar: projects per due day and undated', () => {
@@ -282,6 +280,15 @@ describe('cards, timeline, calendar', () => {
     const { byDay, undated } = calendarDays(ps);
     expect(byDay.get(toDay(TODAY))?.map((p) => p.id)).toEqual([1, 3]);
     expect(undated.map((p) => p.id)).toEqual([2]);
+  });
+
+  it('calendar: a project with a start date appears on every day up to its due date', () => {
+    const { byDay } = calendarDays([proj(1, { start_date: '2026-12-14', due_date: '2026-12-15' })]);
+    expect([...byDay.keys()]).toEqual([toDay('2026-12-14'), toDay('2026-12-15')]);
+    // start after the due date: only the due date
+    expect(calendarSpan(proj(2, { start_date: '2026-12-20', due_date: '2026-12-15' }))).toEqual([toDay('2026-12-15')]);
+    // no due date: not in the grid
+    expect(calendarSpan(proj(3, { start_date: '2026-12-14' }))).toEqual([]);
   });
 });
 

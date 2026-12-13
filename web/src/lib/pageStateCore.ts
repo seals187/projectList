@@ -54,13 +54,15 @@ export function fromQuery<S extends Spec>(search: URLSearchParams | string, spec
   return out as Partial<Values<S>>;
 }
 
-/** Values → URL query (without "?"); defaults are left out, keys sorted. */
-export function toQuery<S extends Spec>(values: Values<S>, spec: S): string {
+/** Values → URL query (without "?"); defaults are left out, keys sorted. Keys in `always` are
+ *  written even at their default: an address without them keeps the current value (see
+ *  ExtField.keep), so a history entry must name it (e.g. the overview view "cards"). */
+export function toQuery<S extends Spec>(values: Values<S>, spec: S, always: ReadonlySet<string> = new Set()): string {
   const q = new URLSearchParams();
   for (const k of Object.keys(spec).sort()) {
     const f = spec[k];
     const v = values[k];
-    if (!f.url || same(v, f.def) || v === null || v === undefined) continue;
+    if (!f.url || (same(v, f.def) && !always.has(k)) || v === null || v === undefined) continue;
     q.set(k, Array.isArray(v) ? v.join(',') : String(v));
   }
   return q.toString();

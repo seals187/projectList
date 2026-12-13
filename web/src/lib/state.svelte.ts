@@ -97,6 +97,8 @@ interface ViewPrefs {
   codeBg: CodeBg; // background of code blocks
   overview: OverviewView; // last used overview view
   overviewDefault: OverviewView | 'last'; // view at startup (settings)
+  sidebarMyLists: boolean; // sidebar section "My lists" shown (Settings → Appearance)
+  compactHeader: boolean; // page header as one row of icons (Settings → Appearance, PageHeader.svelte)
   customersView: 'list' | 'cards'; // customer overview
   customersSort: CustomerSort;
   font: FontId; // app font
@@ -106,6 +108,7 @@ interface ViewPrefs {
   glass: boolean; // sidebar and header translucent over a background image
   dimBg: boolean; // darken the background image
   dimContent: DimContent; // darken the main window (veil over all pages)
+  boardGlass: number; // transparency of the board columns in % (0 = opaque, see appearance.ts)
   density: Density; // row spacing of lists and checklists
   scale: number; // font size of the whole app (1 = 100 %)
   pageZoom: PageZoom; // content size of the main pages (70–110 %, see pageZoom.ts)
@@ -116,7 +119,7 @@ export const NOTE_MIN = 160;
 export const NOTE_MAX = 900;
 
 const PREFS_KEY = 'view-prefs';
-const defaultPrefs: ViewPrefs = { checkPos: 'right', checkShape: 'square', gridLines: true, zoom: 1, codeBg: 'dark', overview: 'cards', overviewDefault: 'last', customersView: 'list', customersSort: 'activity', font: DEFAULT_FONT, headingFont: 'serif', noteWidth: 0, pageZoom: {}, ...readAppearance({}) };
+const defaultPrefs: ViewPrefs = { checkPos: 'right', checkShape: 'square', gridLines: true, zoom: 1, codeBg: 'dark', overview: 'cards', overviewDefault: 'last', sidebarMyLists: true, compactHeader: false, customersView: 'list', customersSort: 'activity', font: DEFAULT_FONT, headingFont: 'serif', noteWidth: 0, pageZoom: {}, ...readAppearance({}) };
 
 function readPrefs(): ViewPrefs {
   try {
@@ -137,6 +140,8 @@ function readPrefsFrom(p: any): ViewPrefs {
       codeBg: CODE_BGS.includes(p.codeBg) ? p.codeBg : 'dark',
       overview: OVERVIEW_VIEWS.includes(p.overview) ? p.overview : 'cards',
       overviewDefault: OVERVIEW_VIEWS.includes(p.overviewDefault) ? p.overviewDefault : 'last',
+      sidebarMyLists: p.sidebarMyLists !== false,
+      compactHeader: p.compactHeader === true,
       customersView: p.customersView === 'cards' ? 'cards' : 'list',
       customersSort: CUSTOMER_SORTS.includes(p.customersSort) ? p.customersSort : 'activity',
       font: FONT_IDS.includes(p.font) ? p.font : DEFAULT_FONT,

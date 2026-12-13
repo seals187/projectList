@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { i18n } from '$lib/i18n.svelte';
 import PageHeader, { headerDate, type HeaderProps } from './PageHeader.svelte';
+import { toggleChip } from '$lib/pageHeader';
+import { setPref } from '$lib/state.svelte';
 
 beforeEach(() => {
   i18n.lang = 'de';
@@ -151,5 +153,37 @@ describe('PageHeader', () => {
   it('formats the date as dd.mm.yyyy with the weekday', () => {
     expect(headerDate(new Date(2026, 10, 6), 'de-DE')).toBe('Freitag, 06.11.2026');
     expect(headerDate(new Date(2026, 0, 2), 'en-GB')).toBe('Friday, 02.01.2026');
+  });
+});
+
+describe('PageHeader, compact layout', () => {
+  beforeEach(() => setPref('compactHeader', true, false));
+  afterEach(() => setPref('compactHeader', false, false));
+
+  it('views and the primary action are icon buttons with their name as tooltip', () => {
+    render(PageHeader, pages.overview);
+    expect(screen.getByRole('button', { name: 'Board' }).getAttribute('title')).toBe('Board');
+    expect(screen.getByRole('button', { name: 'Projekt' }).textContent?.trim()).toBe('');
+    expect(screen.queryByPlaceholderText('Projekte suchen …')).toBeNull(); // search behind its icon
+  });
+
+  it('filter chips: picking one selects only it, nothing changes until "Apply"', async () => {
+    const onchange = vi.fn();
+    render(PageHeader, base({ filters: [{ key: 'c', label: 'Kunde', items: [1, 2, 3].map((id) => ({ id, label: `K${id}` })), value: null, onchange }] }));
+    await fireEvent.click(screen.getByTestId('ph-filter'));
+    await fireEvent.click(screen.getByRole('button', { name: 'K2' }));
+    expect(onchange).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByTestId('ph-filter-apply'));
+    expect(onchange).toHaveBeenCalledWith([2]);
+  });
+});
+
+describe('toggleChip', () => {
+  const all = [1, 2, 3];
+  it('from "All" picks only the chip; toggles otherwise; none or all left = "All"', () => {
+    expect(toggleChip(null, 2, all)).toEqual([2]);
+    expect(toggleChip([2], 3, all)).toEqual([2, 3]);
+    expect(toggleChip([2], 2, all)).toBeNull();
+    expect(toggleChip([1, 2], 3, all)).toBeNull();
   });
 });

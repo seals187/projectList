@@ -4,6 +4,7 @@
   import { goto, afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { api, setCsrf } from '$lib/api';
+  import { resetFilters } from '$lib/overviewFilter.svelte';
   import { prefs, setSidebarWidth, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, sidebarUi, sidebarWidth, toggleSidebar } from '$lib/state.svelte';
   import { session } from '$lib/session.svelte';
   import { refreshSidebar, sidebar } from '$lib/workspace.svelte';
@@ -207,8 +208,10 @@
         <button type="button" class="btn-ghost px-2!" onclick={() => (sidebarUi.open = true)} aria-label={t('nav.openMenu')}>
           <Icon name="menu" size={18} />
         </button>
-        <img src="/favicon.svg" alt="" width="20" height="20" />
-        <span class="font-semibold">ProjectList</span>
+        <a href="/" class="flex items-center gap-2" onclick={resetFilters}>
+          <img src="/favicon.svg" alt="" width="20" height="20" />
+          <span class="font-semibold">ProjectList</span>
+        </a>
       </header>
       <BackBar glass={glassChrome} />
       <!-- Background (project → customer → own) lies behind the whole app; sidebar and

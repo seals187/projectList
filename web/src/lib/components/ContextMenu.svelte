@@ -3,7 +3,8 @@
   // Stays inside the viewport, closes on outside click, Escape or scroll of the page.
   import type { Snippet } from 'svelte';
 
-  let { x, y, onclose, label, children }: { x: number; y: number; onclose: () => void; label: string; children: Snippet } = $props();
+  // wide: room for chip panels (compact page header filters)
+  let { x, y, onclose, label, wide = false, children }: { x: number; y: number; onclose: () => void; label: string; wide?: boolean; children: Snippet } = $props();
 
   let el = $state<HTMLDivElement>();
   let pos = $state({ left: 0, top: 0 });
@@ -51,7 +52,7 @@
   role="menu"
   aria-label={label}
   tabindex="-1"
-  class="fixed z-50 max-h-[calc(100vh-1rem)] w-72 overflow-y-auto rounded-xl border border-zinc-200/80 bg-zinc-50/75 p-1.5 text-sm text-zinc-900 shadow-xl backdrop-blur-xl dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-100"
+  class="fixed z-50 max-h-[calc(100vh-1rem)] {wide ? 'w-[25rem] max-w-[calc(100vw-1rem)]' : 'w-72'} overflow-y-auto rounded-xl border border-zinc-200/80 bg-zinc-50/75 p-1.5 text-sm text-zinc-900 shadow-xl backdrop-blur-xl dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-100"
   style:left="{pos.left}px"
   style:top="{pos.top}px">
   {@render children()}

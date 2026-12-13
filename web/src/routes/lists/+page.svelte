@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Lists": the user's own personal lists, lists shared with them and the
-  // checklists of projects assigned to them (see GLOSSARY.md). Left the lists
-  // with search and filter chips, right the selected list (?id=). Right click
+  // checklists of projects assigned to them (see GLOSSARY.md). Page header with
+  // search and filter chips; left the lists, right the selected list (?id=). Right click
   // on a list: the same checklist menu as its "…" button (ChecklistMenu).
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
@@ -16,6 +16,7 @@
   import ChecklistMenu from '$lib/components/ChecklistMenu.svelte';
   import TemplatePicker from '$lib/components/TemplatePicker.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import PageHeader from '$lib/components/PageHeader.svelte';
 
   let query = $state('');
   let filter = $state<ListFilter>('all');
@@ -77,40 +78,32 @@
   function menuDeleted(id: number) {
     if (id === selected) goto('/lists', { replaceState: true });
   }
-
-  const chipCls =(on: boolean) => `rounded-full px-2.5 py-0.5 text-[12px] font-medium transition-colors ${on ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900' : 'bg-zinc-200/80 text-zinc-700 hover:bg-zinc-300/80 dark:bg-zinc-800 dark:text-zinc-300'}`;
 </script>
 
 <svelte:head><title>{t('lists.title')} · ProjectList</title></svelte:head>
 
-<div class="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
-  <!-- left: search, new, filters, lists -->
-  <aside class="min-w-0 {selected ? 'hidden lg:block' : ''}">
-    <div class="flex gap-2">
-      <label class="relative min-w-0 flex-1">
-        <Icon name="search" size={14} class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-zinc-400" />
-        <input class="input pl-8!" placeholder={t('lists.search')} bind:value={query} data-testid="lists-search" />
-      </label>
-      <button type="button" class="btn-primary shrink-0" onclick={create} disabled={busy} data-testid="lists-new">
-        <Icon name="plus" size={15} />{t('lists.new')}
-      </button>
-    </div>
-    <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
-      {#each LIST_FILTERS as f (f)}
-        <button type="button" class={chipCls(filter === f)} onclick={() => (filter = f)} aria-pressed={filter === f}>{t(`lists.filter.${f}`)}</button>
-      {/each}
-      <button type="button" class="ml-auto text-[12px] text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200" onclick={() => (fromTemplate = !fromTemplate)}>
-        <Icon name="template" size={13} class="mr-0.5 inline" />{t('lists.fromTemplate')}
-      </button>
-    </div>
+<!-- the page header of the main pages: search, list filters as chips, new list, from template -->
+<PageHeader
+  icon="listChecks"
+  title={t('lists.title')}
+  searchPlaceholder={t('lists.search')}
+  searchValue={query}
+  onSearch={(q) => (query = q)}
+  quickFilters={LIST_FILTERS.map((f) => ({ key: f, label: t(`lists.filter.${f}`), active: filter === f }))}
+  onQuickFilter={(k) => (filter = k as ListFilter)}
+  extraActions={[{ label: t('lists.fromTemplate'), icon: 'template', onClick: () => (fromTemplate = !fromTemplate), testid: 'lists-from-template' }]}
+  primaryAction={{ label: t('lists.new'), onClick: () => !busy && create() }} />
 
+<div class="grid gap-5 lg:grid-cols-[19rem_minmax(0,1fr)]">
+  <!-- left: lists (a template picker above them while creating from a template) -->
+  <aside class="min-w-0 {selected ? 'hidden lg:block' : ''}">
     {#if fromTemplate}
-      <div class="surface mt-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+      <div class="surface mb-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
         <TemplatePicker projectId={null} oncreated={created} oncancel={() => (fromTemplate = false)} />
       </div>
     {/if}
 
-    <div class="surface mt-3 overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
+    <div class="surface overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
       {#if !sidebar.lists.length}
         <p class="px-4 py-6 text-sm text-zinc-500">{t('lists.empty')}</p>
       {:else if !shown.length}

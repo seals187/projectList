@@ -4,6 +4,7 @@
   // within columns (the order is shared by all users); admins edit a status'
   // name, color and WIP limit via the column title. Filters come from the page.
   import { isAdmin } from '$lib/session.svelte';
+  import { prefs } from '$lib/state.svelte';
   import { sidebar } from '$lib/workspace.svelte';
   import { fmtDate, t } from '$lib/i18n.svelte';
   import { barCls, statusDotCls, statusDotStyle, statusLabel } from '$lib/projectStatus';
@@ -130,9 +131,10 @@
     {@const limit = wip(col)}
     {@const full = limit > 0 && col.items.length >= limit}
     <section
-      class="surface flex w-72 shrink-0 flex-col rounded-xl bg-zinc-100/70 p-2.5 transition-colors dark:bg-zinc-900/60
+      class="surface board-col flex w-72 shrink-0 flex-col rounded-xl p-2.5 transition-colors
         {byStatusGroup ? 'xl:w-auto xl:min-w-0' : ''}
         {col.status && over?.status === col.status ? 'ring-2 ring-accent-400/60' : ''}"
+      style:--board-col-alpha={1 - prefs.boardGlass / 100}
       aria-label={col.title}
       ondragover={(e) => col.status && dragOver(e, col.status)}
       ondragleave={(e) => {

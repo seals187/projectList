@@ -36,5 +36,7 @@ test('the checklist menu deletes a list after the confirmation inside the menu',
   await page.getByTestId('confirm-delete').click();
 
   await expect(page.getByTestId('lists').getByRole('link', { name: /E2E delete me/ })).toHaveCount(0);
-  expect((await page.request.get(`/api/checklists/${id}`)).status()).toBe(404);
+  // gone on the server; SQLite may already have given its id to a list another test created
+  const after = await page.request.get(`/api/checklists/${id}`);
+  if (after.status() !== 404) expect((await after.json()).checklist.title).not.toBe('E2E delete me');
 });

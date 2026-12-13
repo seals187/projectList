@@ -15,6 +15,10 @@ describe('pageStateCore', () => {
     expect(toQuery({ view: 'list', q: 'abc', cust: [3, 1], due: ['today'], open: [1] }, spec)).toBe('cust=3%2C1&due=today&q=abc&view=list');
   });
 
+  it('a kept field is in the URL even at its default (history entry of the "cards" view)', () => {
+    expect(toQuery({ view: 'cards', q: '', cust: null, due: null, open: [1] }, spec, new Set(['view']))).toBe('view=cards');
+  });
+
   it('reads the URL fields back (numbers stay numbers, empty list = none)', () => {
     expect(fromQuery('view=list&cust=3,1&due=today,week&open=9', spec)).toEqual({ view: 'list', cust: [3, 1], due: ['today', 'week'] });
     expect(fromQuery('cust=', spec)).toEqual({ cust: [] });

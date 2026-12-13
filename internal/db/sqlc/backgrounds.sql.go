@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -26,6 +27,16 @@ UPDATE projects SET background = '' WHERE background = ?1
 
 func (q *Queries) ClearProjectBackgroundRefs(ctx context.Context, ref string) error {
 	_, err := q.db.ExecContext(ctx, clearProjectBackgroundRefs, ref)
+	return err
+}
+
+const clearUserBackgroundRefs = `-- name: ClearUserBackgroundRefs :exec
+UPDATE user_prefs SET value = '""' WHERE key = 'background' AND value = '"' || ?1 || '"'
+`
+
+// ... and from the own background (pref "background", a JSON string) of every user.
+func (q *Queries) ClearUserBackgroundRefs(ctx context.Context, ref sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, clearUserBackgroundRefs, ref)
 	return err
 }
 

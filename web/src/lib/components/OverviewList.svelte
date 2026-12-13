@@ -7,7 +7,7 @@
   //   C1 "steps in the bar" (narrow window < 1400 px or many tags): tags on their
   //      own line below the name, steps small next to the percentage.
   //   C2 "steps as a column" (enough width): tags next to the name, own column
-  //      "Steps" with a large number.
+  //      "Steps" (done/total in the size of the percentage).
   // Below 900 px window width, due date and responsible move into a second line.
   import { openCustomers, toggleCustomer } from '$lib/overviewOpen.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -170,7 +170,7 @@
               </span>
               {#if stepsCol}
                 <span class="leading-tight" data-testid="steps-col">
-                  <span class="block tabular-nums"><span class="text-base font-bold">{p.done}</span><span class="text-sm text-zinc-400">/{p.total}</span></span>
+                  <span class="block text-[13px] tabular-nums"><span class="font-semibold">{p.done}</span><span class="text-zinc-400">/{p.total}</span></span>
                   <span class="block text-[11px] text-zinc-400">{t('list.stepsWord')}</span>
                 </span>
               {/if}

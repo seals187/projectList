@@ -333,23 +333,26 @@ export function timelineRange(p: Pick<SidebarProject, 'start_date' | 'created_at
   return s <= e ? [s, e] : [e, s];
 }
 
-/** Timeline rows: per customer, projects by start, then name. */
-export function timelineRows(groups: OvCustomer[]): { customer: SidebarCustomer; projects: OvProject[] }[] {
-  return groups.map((g) => ({
-    customer: g.customer,
-    projects: [...g.projects].sort((a, b) => timelineRange(a)[0] - timelineRange(b)[0] || a.name.localeCompare(b.name))
-  }));
+// longest period shown day by day in the calendar (a longer one starts on its last CALENDAR_MAX_SPAN days)
+const CALENDAR_MAX_SPAN = 366;
+
+/** Calendar days of a project (day numbers): every day from its start date (when set and not after
+ *  the due date) to the due date; only the due date without a start date; none without a due date. */
+export function calendarSpan(p: Pick<SidebarProject, 'due_date' | 'start_date'>): number[] {
+  if (!p.due_date) return [];
+  const e = toDay(p.due_date);
+  const s = p.start_date ? Math.max(Math.min(toDay(p.start_date), e), e - CALENDAR_MAX_SPAN + 1) : e;
+  return Array.from({ length: e - s + 1 }, (_, i) => s + i);
 }
 
-/** Calendar: projects per due day (day number) and those without a due date. */
-export function calendarDays<P extends Pick<SidebarProject, 'due_date'>>(projects: P[]): { byDay: Map<number, P[]>; undated: P[] } {
+/** Calendar: projects per day of their period (see calendarSpan) and those without a due date. */
+export function calendarDays<P extends Pick<SidebarProject, 'due_date' | 'start_date'>>(projects: P[]): { byDay: Map<number, P[]>; undated: P[] } {
   const byDay = new Map<number, P[]>();
-  for (const p of projects) {
-    if (!p.due_date) continue;
-    const d = toDay(p.due_date);
-    if (!byDay.has(d)) byDay.set(d, []);
-    byDay.get(d)!.push(p);
-  }
+  for (const p of projects)
+    for (const d of calendarSpan(p)) {
+      if (!byDay.has(d)) byDay.set(d, []);
+      byDay.get(d)!.push(p);
+    }
   return { byDay, undated: projects.filter((p) => !p.due_date) };
 }
 
