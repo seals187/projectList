@@ -8,6 +8,8 @@ Changes until the next release are collected under **Unreleased**.
 
 ## [Unreleased]
 
+## [0.2.4] – 2026-12-13
+
 ### Added
 
 - **Simple lists**: a checklist can now be shown as a light list (badge "Simple") or as before as a detailed
@@ -688,7 +690,8 @@ First version.
   JetBrains Mono; no external requests
 - Checkbox left or right, square or round; code block background light grey, dark grey or black
 
-[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/seals187/projectList/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/seals187/projectList/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/seals187/projectList/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/seals187/projectList/compare/v0.2.0...v0.2.1
