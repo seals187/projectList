@@ -98,8 +98,10 @@ func (s *Server) setBoardHidden(w http.ResponseWriter, r *http.Request, u authz.
 // ("saved_views"), the own background ("background") and the display options of
 // the page headers ("display", per page and view) and the appearance settings
 // ("ui": accent color, density, …; synced across devices) and the personal card
-// colors of the overview ("card_colors"). Only these keys are accepted.
-var clientPrefKeys = []string{"overview", "saved_views", "background", "display", "ui", "views_layout", "card_colors"}
+// colors of the overview ("card_colors") and the sections of simple lists the
+// user opened or closed ("list_sections": {"open": [ids], "closed": [ids]}).
+// Only these keys are accepted.
+var clientPrefKeys = []string{"overview", "saved_views", "background", "display", "ui", "views_layout", "card_colors", "list_sections"}
 
 const maxClientPref = 32 << 10
 

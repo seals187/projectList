@@ -38,7 +38,7 @@ import type { OverviewExtra, SidebarChecklist, SidebarCustomer, SidebarProject, 
 
 const TODAY = '2026-11-25';
 
-const cl = (id: number, over: Partial<SidebarChecklist> = {}): SidebarChecklist => ({ id, title: `CL ${id}`, total: 2, done: 1, next_due: '', ...over });
+const cl = (id: number, over: Partial<SidebarChecklist> = {}): SidebarChecklist => ({ id, title: `CL ${id}`, total: 2, done: 1, next_due: '', display: 'detailed', can: { edit: true, share: false, link: false, delete: true, template: true }, ...over });
 
 function proj(id: number, over: Partial<SidebarProject> = {}): SidebarProject {
   return {

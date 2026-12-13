@@ -10,7 +10,7 @@ import (
 )
 
 const createTemplate = `-- name: CreateTemplate :one
-INSERT INTO checklist_templates (name, description) VALUES (?, ?) RETURNING id, name, description, category_id, kind, sheet_data
+INSERT INTO checklist_templates (name, description) VALUES (?, ?) RETURNING id, name, description, category_id, kind, sheet_data, display
 `
 
 type CreateTemplateParams struct {
@@ -28,6 +28,7 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 		&i.CategoryID,
 		&i.Kind,
 		&i.SheetData,
+		&i.Display,
 	)
 	return i, err
 }
@@ -97,7 +98,7 @@ func (q *Queries) DeleteTemplateItem(ctx context.Context, id int64) error {
 }
 
 const getTemplate = `-- name: GetTemplate :one
-SELECT id, name, description, category_id, kind, sheet_data FROM checklist_templates WHERE id = ?
+SELECT id, name, description, category_id, kind, sheet_data, display FROM checklist_templates WHERE id = ?
 `
 
 func (q *Queries) GetTemplate(ctx context.Context, id int64) (ChecklistTemplate, error) {
@@ -110,6 +111,7 @@ func (q *Queries) GetTemplate(ctx context.Context, id int64) (ChecklistTemplate,
 		&i.CategoryID,
 		&i.Kind,
 		&i.SheetData,
+		&i.Display,
 	)
 	return i, err
 }
@@ -175,7 +177,7 @@ func (q *Queries) ListTemplateItems(ctx context.Context, templateID int64) ([]Te
 }
 
 const listTemplates = `-- name: ListTemplates :many
-SELECT t.id, t.name, t.description, t.category_id, t.kind,
+SELECT t.id, t.name, t.description, t.category_id, t.kind, t.display,
        CAST((SELECT COUNT(*) FROM template_items ti WHERE ti.template_id = t.id AND ti.kind = 'item') AS INTEGER) AS item_count,
        CAST((SELECT COUNT(*) FROM template_uses u WHERE u.template_id = t.id) AS INTEGER) AS used_count,
        CAST((SELECT COALESCE(MAX(u.used_at), '') FROM template_uses u WHERE u.template_id = t.id) AS TEXT) AS last_used
@@ -189,6 +191,7 @@ type ListTemplatesRow struct {
 	Description string `json:"description"`
 	CategoryID  *int64 `json:"category_id"`
 	Kind        string `json:"kind"`
+	Display     string `json:"display"`
 	ItemCount   int64  `json:"item_count"`
 	UsedCount   int64  `json:"used_count"`
 	LastUsed    string `json:"last_used"`
@@ -209,6 +212,7 @@ func (q *Queries) ListTemplates(ctx context.Context) ([]ListTemplatesRow, error)
 			&i.Description,
 			&i.CategoryID,
 			&i.Kind,
+			&i.Display,
 			&i.ItemCount,
 			&i.UsedCount,
 			&i.LastUsed,
@@ -235,6 +239,21 @@ func (q *Queries) NextTemplateItemPosition(ctx context.Context, templateID int64
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setTemplateDisplay = `-- name: SetTemplateDisplay :exec
+UPDATE checklist_templates SET display = ? WHERE id = ?
+`
+
+type SetTemplateDisplayParams struct {
+	Display string `json:"display"`
+	ID      int64  `json:"id"`
+}
+
+// display of the checklists made from the template: 'simple' or 'detailed'
+func (q *Queries) SetTemplateDisplay(ctx context.Context, arg SetTemplateDisplayParams) error {
+	_, err := q.db.ExecContext(ctx, setTemplateDisplay, arg.Display, arg.ID)
+	return err
 }
 
 const setTemplateItemPosition = `-- name: SetTemplateItemPosition :execrows
@@ -270,7 +289,7 @@ func (q *Queries) ShiftTemplateItemPositions(ctx context.Context, arg ShiftTempl
 }
 
 const updateTemplate = `-- name: UpdateTemplate :one
-UPDATE checklist_templates SET name = ?, description = ?, category_id = ? WHERE id = ? RETURNING id, name, description, category_id, kind, sheet_data
+UPDATE checklist_templates SET name = ?, description = ?, category_id = ? WHERE id = ? RETURNING id, name, description, category_id, kind, sheet_data, display
 `
 
 type UpdateTemplateParams struct {
@@ -295,6 +314,7 @@ func (q *Queries) UpdateTemplate(ctx context.Context, arg UpdateTemplateParams) 
 		&i.CategoryID,
 		&i.Kind,
 		&i.SheetData,
+		&i.Display,
 	)
 	return i, err
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeSections, countProgress, headingLevel, headingStats, hiddenBlocks, nextKind, numbering, sectionColors } from './blocks';
+import { headingLevel, hiddenBlocks, nextKind, numbering, sectionColors } from './blocks';
+import { computeSections, countProgress, headingStats, isComplete, hasOpenEntries, sectionsOf } from './sections';
 import type { Kind, Row } from './types';
 
 type R = Row & { done_at?: string | null; bg_color?: string };
@@ -91,6 +92,39 @@ describe('computeSections', () => {
       { id: 2, title: 't2', done: 1, total: 2 },
       { id: 6, title: 't6', done: 0, total: 0 }
     ]);
+  });
+});
+
+describe('sectionsOf', () => {
+  const list = rows(['item', 'h1', ['item', 0, true], 'h2', 'item', 'text', ['item', 0, true], 'h1']);
+
+  it('own: entries directly below a heading; all: its whole section', () => {
+    const s = sectionsOf(list);
+    expect(s.map((x) => [x.heading?.id ?? 0, x.own, x.all])).toEqual([
+      [0, { done: 0, total: 1 }, { done: 0, total: 1 }],
+      [2, { done: 1, total: 1 }, { done: 2, total: 3 }],
+      [4, { done: 1, total: 2 }, { done: 1, total: 2 }],
+      [8, { done: 0, total: 0 }, { done: 0, total: 0 }]
+    ]);
+  });
+
+  it('the views agree: every entry is in exactly one own part, the whole is the progress of the checklist', () => {
+    const s = sectionsOf(list);
+    const total = s.reduce((n, x) => n + x.own.total, 0);
+    const done = s.reduce((n, x) => n + x.own.done, 0);
+    expect({ done, total }).toEqual(countProgress(list));
+    const h1 = computeSections(list);
+    expect(h1.map(({ done, total }) => ({ done, total }))).toEqual(s.filter((x) => x.level === 1).map((x) => x.all));
+    expect(headingStats(list).get(2)).toMatchObject(s[1].all);
+  });
+});
+
+describe('isComplete / hasOpenEntries', () => {
+  it('an empty checklist is neither complete nor has open entries', () => {
+    expect(isComplete({ done: 0, total: 0 })).toBe(false);
+    expect(hasOpenEntries({ done: 0, total: 0 })).toBe(false);
+    expect(isComplete({ done: 2, total: 2 })).toBe(true);
+    expect(hasOpenEntries({ done: 1, total: 2 })).toBe(true);
   });
 });
 

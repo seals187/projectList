@@ -212,7 +212,7 @@ ORDER BY c.project_id, u.name COLLATE NOCASE
 `
 
 type ListProjectTeamsRow struct {
-	ProjectID int64  `json:"project_id"`
+	ProjectID *int64 `json:"project_id"`
 	UserID    int64  `json:"user_id"`
 	UserName  string `json:"user_name"`
 }

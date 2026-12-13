@@ -1,6 +1,6 @@
 <script lang="ts">
   // Sidebar section with user-defined order and folders (favorites, saved views).
-  // The layout is a per-user pref (e.g. "fav_layout"), synced across devices.
+  // The layout is a per-user pref (e.g. "views_layout"), synced across devices.
   // Drag & drop moves entries before/after others or into a folder; folders
   // move on the top level. Right click: on the section "New folder"; on a folder
   // rename / move / delete; on an entry move up/down, into a folder, plus the

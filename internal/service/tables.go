@@ -86,3 +86,6 @@ func ApplyTableTemplate(ctx context.Context, d *sql.DB, projectID, templateID in
 	})
 	return t, err
 }
+
+// ErrNoOwner: a personal list (a checklist without a project) needs an owner.
+var ErrNoOwner = errors.New("personal list without owner")

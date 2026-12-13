@@ -1,6 +1,6 @@
 // Order and folders of the sidebar favorites (pure functions, testable).
 // The favorites themselves live in the DB (customer/project/checklist); the
-// layout is a per-user pref "fav_layout": a list of root nodes, each either a
+// layout is a per-user pref (e.g. "views_layout"): a list of root nodes, each either a
 // favorite (key "kind:id") or a folder with its favorites (one level only).
 // Favorites missing from the layout are appended at the end, keys without a
 // favorite are dropped, empty folders stay.

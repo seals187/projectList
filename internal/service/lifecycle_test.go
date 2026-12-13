@@ -174,10 +174,10 @@ func TestReorderRejectsForeignIDs(t *testing.T) {
 	ctx := context.Background()
 	l, q, _ := lifecycle(t)
 	p := setupProject(t, q)
-	a, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "a", Position: 0})
-	b, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "b", Position: 1})
+	a, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "a", Position: 0})
+	b, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "b", Position: 1})
 	other, _ := q.CreateProject(ctx, sqlc.CreateProjectParams{CustomerID: p.CustomerID, Name: "o", Status: "active"})
-	c, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: other.ID, Title: "c", Position: 0})
+	c, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &other.ID, Display: "detailed", Title: "c", Position: 0})
 
 	if err := service.Reorder(ctx, l.DB, service.ChecklistsOfProject, p.ID, []int64{b.ID, c.ID}); !errors.Is(err, service.ErrInvalidOrder) {
 		t.Fatalf("foreign id: %v", err)
@@ -185,7 +185,7 @@ func TestReorderRejectsForeignIDs(t *testing.T) {
 	if err := service.Reorder(ctx, l.DB, service.ChecklistsOfProject, p.ID, []int64{b.ID, a.ID}); err != nil {
 		t.Fatal(err)
 	}
-	cls, _ := q.ListChecklistsByProject(ctx, p.ID)
+	cls, _ := q.ListChecklistsByProject(ctx, &p.ID)
 	if len(cls) != 2 || cls[0].ID != b.ID {
 		t.Errorf("order not applied: %+v", cls)
 	}
@@ -195,7 +195,7 @@ func TestInsertItemAtPositionShiftsTheRest(t *testing.T) {
 	ctx := context.Background()
 	l, q, _ := lifecycle(t)
 	p := setupProject(t, q)
-	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "c"})
+	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "c"})
 	add := func(title string, at *int64) {
 		t.Helper()
 		if _, err := service.InsertItem(ctx, l.DB, service.Block{Kind: "item", Title: title}.Item(cl.ID, 0), at); err != nil {
@@ -220,7 +220,7 @@ func TestDuplicateCopiesContentAndEmitsCreated(t *testing.T) {
 	ctx := context.Background()
 	l, q, events := lifecycle(t)
 	p := setupProject(t, q)
-	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "c"})
+	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "c"})
 	if _, err := q.CreateItem(ctx, sqlc.CreateItemParams{ChecklistID: cl.ID, Kind: "item", Title: "x", Status: "done", Indent: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestDuplicateCopiesContentAndEmitsCreated(t *testing.T) {
 	if cp.Status != "planning" || cp.Name != "Kopie" {
 		t.Errorf("copy: %+v", cp)
 	}
-	cls, _ := q.ListChecklistsByProject(ctx, cp.ID)
+	cls, _ := q.ListChecklistsByProject(ctx, &cp.ID)
 	items, _ := q.ListItemsByChecklist(ctx, cls[0].ID)
 	if len(items) != 1 || items[0].Title != "x" || items[0].Indent != 1 || items[0].Status == "done" {
 		t.Errorf("items not copied as fresh entries: %+v", items)

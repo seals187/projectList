@@ -11,6 +11,7 @@ vendor/
 # Node / SvelteKit
 node_modules/
 web/.svelte-kit/
+web/e2e/.results/
 web/build/*
 !web/build/.gitkeep
 .vite/

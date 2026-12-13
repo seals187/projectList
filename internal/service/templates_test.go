@@ -123,7 +123,7 @@ func TestSaveChecklistAsTemplate(t *testing.T) {
 	ctx := context.Background()
 	d, q := testutil.DB(t)
 	p := setupProject(t, q)
-	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "Release"})
+	cl, _ := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "Release"})
 	for i, title := range []string{"Build", "Deploy"} {
 		if _, err := q.CreateItem(ctx, sqlc.CreateItemParams{ChecklistID: cl.ID, Kind: "item", Title: title, Position: int64(i)}); err != nil {
 			t.Fatal(err)

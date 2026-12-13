@@ -5,13 +5,18 @@ import (
 	"net/http"
 
 	"github.com/seals187/projectList/internal/authz"
-	"github.com/seals187/projectList/internal/db"
 	"github.com/seals187/projectList/internal/db/sqlc"
 	"github.com/seals187/projectList/internal/service"
 )
 
+// Displays of a checklist (see GLOSSARY.md "Display").
+var displays = []string{service.DisplaySimple, service.DisplayDetailed}
+
 func checklistFromRow(c sqlc.GetChecklistWithCustomerRow) sqlc.Checklist {
-	return sqlc.Checklist{ID: c.ID, ProjectID: c.ProjectID, Title: c.Title, TemplateID: c.TemplateID, Position: c.Position, AssigneeID: c.AssigneeID}
+	return sqlc.Checklist{
+		ID: c.ID, ProjectID: c.ProjectID, OwnerID: c.OwnerID, Title: c.Title, TemplateID: c.TemplateID, Position: c.Position,
+		AssigneeID: c.AssigneeID, Display: c.Display, UpdatedAt: c.UpdatedAt,
+	}
 }
 
 func (s *Server) checklistDTO(ctx context.Context, c sqlc.Checklist) (checklistDTO, error) {
@@ -34,7 +39,7 @@ func (s *Server) listChecklists(w http.ResponseWriter, r *http.Request, u authz.
 	if _, err := s.loadProject(r.Context(), u, id); err != nil {
 		return err
 	}
-	cls, err := s.q.ListChecklistsByProject(r.Context(), id)
+	cls, err := s.q.ListChecklistsByProject(r.Context(), &id)
 	if err != nil {
 		return err
 	}
@@ -51,31 +56,32 @@ func (s *Server) createChecklist(w http.ResponseWriter, r *http.Request, u authz
 		return err
 	}
 	var req struct {
-		Title string `json:"title"`
+		Title   string `json:"title"`
+		Display string `json:"display"` // "" = service.DefaultDisplay
 	}
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
 	v := validator{}
 	title := v.text("title", req.Title, 1, 200)
+	display := v.display(req.Display)
 	if err := v.err(); err != nil {
 		return err
 	}
-	var cl sqlc.Checklist
-	err = db.WithTx(r.Context(), s.db, func(q *sqlc.Queries) error {
-		pos, err := q.NextChecklistPosition(r.Context(), projectID)
-		if err != nil {
-			return err
-		}
-		cl, err = q.CreateChecklist(r.Context(), sqlc.CreateChecklistParams{ProjectID: projectID, Title: title, Position: pos})
-		return err
-	})
+	cl, err := s.life.CreateChecklist(r.Context(), actor(u), service.NewChecklist{ProjectID: &projectID, Title: title, Display: display})
 	if err != nil {
 		return err
 	}
-	s.logActivity(r.Context(), projectID, u.ID, actChecklistCreated, cl.Title, "")
 	writeJSON(w, http.StatusCreated, toChecklistDTO(cl, nil))
 	return nil
+}
+
+// display validates a display; "" stays "" (the default of service.DefaultDisplay).
+func (v validator) display(s string) string {
+	if s == "" {
+		return ""
+	}
+	return v.oneOf("display", s, displays...)
 }
 
 func (s *Server) orderChecklists(w http.ResponseWriter, r *http.Request, u authz.User) error {
@@ -100,6 +106,51 @@ func (s *Server) orderChecklists(w http.ResponseWriter, r *http.Request, u authz
 	return nil
 }
 
+// validateChecklistAssignee: the assignee must be assignable in the checklist
+// (service.Assignable).
+func (s *Server) validateChecklistAssignee(ctx context.Context, v validator, assigneeID int64, c checklistRef) error {
+	ok, err := service.IsAssignable(ctx, s.q, c.GetChecklistWithCustomerRow, assigneeID)
+	if err != nil || ok {
+		return err
+	}
+	switch {
+	case c.ProjectID == nil:
+		v["assignee_id"] = "no_list_access"
+	case !s.userExists(ctx, assigneeID):
+		v["assignee_id"] = "unknown_user"
+	default:
+		v["assignee_id"] = "no_customer_access"
+	}
+	return nil
+}
+
+func (s *Server) userExists(ctx context.Context, id int64) bool {
+	_, err := s.q.GetUserByID(ctx, id)
+	return err == nil
+}
+
+type idName struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type projectRef struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// checklistDetail is the answer of GET /api/checklists/{id}.
+type checklistDetail struct {
+	Checklist checklistDTO                  `json:"checklist"`
+	Project   *projectRef                   `json:"project"`
+	Customer  *idName                       `json:"customer"`
+	Assignees []service.Assignee            `json:"assignees"` // service.Assignable
+	Owner     *idName                       `json:"owner"`
+	Shares    []sqlc.ListChecklistSharesRow `json:"shares"` // users a personal list is shared with
+	Can       checklistRights               `json:"can"`
+}
+
 func (s *Server) getChecklist(w http.ResponseWriter, r *http.Request, u authz.User) error {
 	id, err := pathID(r, "id")
 	if err != nil {
@@ -109,31 +160,36 @@ func (s *Server) getChecklist(w http.ResponseWriter, r *http.Request, u authz.Us
 	if err != nil {
 		return err
 	}
-	dto, err := s.checklistDTO(r.Context(), checklistFromRow(c))
+	dto, err := s.checklistDTO(r.Context(), checklistFromRow(c.GetChecklistWithCustomerRow))
 	if err != nil {
 		return err
 	}
 	if c.AssigneeName != "" {
 		dto.AssigneeName = &c.AssigneeName
 	}
-	p, err := s.q.GetProject(r.Context(), c.ProjectID)
-	if err != nil {
+	out := checklistDetail{Checklist: dto, Can: c.can}
+	if out.Assignees, err = service.Assignable(r.Context(), s.q, c.GetChecklistWithCustomerRow); err != nil {
 		return err
 	}
-	customer, err := s.q.GetCustomer(r.Context(), c.CustomerID)
-	if err != nil {
+	if out.Shares, err = s.q.ListChecklistShares(r.Context(), id); err != nil {
 		return err
 	}
-	assignees, err := s.q.ListUsersWithAccessToCustomer(r.Context(), c.CustomerID)
-	if err != nil {
-		return err
+	if c.OwnerID != nil {
+		out.Owner = &idName{ID: *c.OwnerID, Name: c.OwnerName}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"checklist": dto,
-		"project":   map[string]any{"id": p.ID, "name": p.Name, "status": p.Status},
-		"customer":  map[string]any{"id": customer.ID, "name": customer.Name},
-		"assignees": assignees,
-	})
+	if c.ProjectID != nil {
+		p, err := s.q.GetProject(r.Context(), *c.ProjectID)
+		if err != nil {
+			return err
+		}
+		customer, err := s.q.GetCustomer(r.Context(), c.CustomerID)
+		if err != nil {
+			return err
+		}
+		out.Project = &projectRef{ID: p.ID, Name: p.Name, Status: p.Status}
+		out.Customer = &idName{ID: customer.ID, Name: customer.Name}
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }
 
@@ -142,7 +198,7 @@ func (s *Server) updateChecklist(w http.ResponseWriter, r *http.Request, u authz
 	if err != nil {
 		return err
 	}
-	cur, err := s.loadChecklist(r.Context(), u, id)
+	cur, err := s.loadChecklistForEdit(r.Context(), u, id)
 	if err != nil {
 		return err
 	}
@@ -150,53 +206,68 @@ func (s *Server) updateChecklist(w http.ResponseWriter, r *http.Request, u authz
 	var req struct {
 		Title      Opt[string] `json:"title"`
 		AssigneeID Opt[int64]  `json:"assignee_id"`
+		Display    Opt[string] `json:"display"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		return err
 	}
 	v := validator{}
-	var title string
+	var ch service.ChecklistChange
 	if req.Title.Set {
-		title = v.text("title", req.Title.V, 1, 200)
+		t := v.text("title", req.Title.V, 1, 200)
+		ch.Title = &t
 	}
-	if req.AssigneeID.Set && !req.AssigneeID.Null {
-		if err := s.validateAssignee(r.Context(), v, req.AssigneeID.V, cur.CustomerID); err != nil {
-			return err
+	if req.Display.Set {
+		d := v.oneOf("display", req.Display.V, displays...)
+		ch.Display = &d
+	}
+	if req.AssigneeID.Set {
+		if req.AssigneeID.Null {
+			ch.ClearAssignee = true
+		} else {
+			if err := s.validateChecklistAssignee(r.Context(), v, req.AssigneeID.V, cur); err != nil {
+				return err
+			}
+			ch.Assignee = &req.AssigneeID.V
 		}
 	}
 	if err := v.err(); err != nil {
 		return err
 	}
-	err = db.WithTx(r.Context(), s.db, func(q *sqlc.Queries) error {
-		if req.Title.Set {
-			if _, err := q.UpdateChecklistTitle(r.Context(), sqlc.UpdateChecklistTitleParams{Title: title, ID: id}); err != nil {
-				return err
-			}
-		}
-		if req.AssigneeID.Set {
-			var a *int64
-			if !req.AssigneeID.Null {
-				a = &req.AssigneeID.V
-			}
-			return q.SetChecklistAssignee(r.Context(), sqlc.SetChecklistAssigneeParams{AssigneeID: a, ID: id})
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.life.UpdateChecklist(r.Context(), id, ch); err != nil {
 		return err
 	}
+	return s.writeChecklistHead(w, r, id)
+}
+
+// checklistHead is a checklist without its entries (answer of changes to it).
+type checklistHead struct {
+	ID           int64   `json:"id"`
+	ProjectID    *int64  `json:"project_id"`
+	OwnerID      *int64  `json:"owner_id"`
+	Title        string  `json:"title"`
+	Display      string  `json:"display"`
+	TemplateID   *int64  `json:"template_id"`
+	Position     int64   `json:"position"`
+	AssigneeID   *int64  `json:"assignee_id"`
+	AssigneeName *string `json:"assignee_name"`
+	UpdatedAt    string  `json:"updated_at"`
+}
+
+// writeChecklistHead answers with the checklist without its entries.
+func (s *Server) writeChecklistHead(w http.ResponseWriter, r *http.Request, id int64) error {
 	c, err := s.q.GetChecklistWithCustomer(r.Context(), id)
 	if err != nil {
 		return err
 	}
-	var name *string
-	if c.AssigneeName != "" {
-		name = &c.AssigneeName
+	h := checklistHead{
+		ID: c.ID, ProjectID: c.ProjectID, OwnerID: c.OwnerID, Title: c.Title, Display: c.Display,
+		TemplateID: c.TemplateID, Position: c.Position, AssigneeID: c.AssigneeID, UpdatedAt: c.UpdatedAt,
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": c.ID, "project_id": c.ProjectID, "title": c.Title, "template_id": c.TemplateID,
-		"position": c.Position, "assignee_id": c.AssigneeID, "assignee_name": name,
-	})
+	if c.AssigneeName != "" {
+		h.AssigneeName = &c.AssigneeName
+	}
+	writeJSON(w, http.StatusOK, h)
 	return nil
 }
 
@@ -209,10 +280,12 @@ func (s *Server) deleteChecklist(w http.ResponseWriter, r *http.Request, u authz
 	if err != nil {
 		return err
 	}
-	if err := s.q.DeleteChecklist(r.Context(), id); err != nil {
+	if err := require(cl.can.Delete); err != nil {
 		return err
 	}
-	s.logActivity(r.Context(), cl.ProjectID, u.ID, actChecklistDeleted, cl.Title, "")
+	if err := s.life.DeleteChecklist(r.Context(), actor(u), cl.GetChecklistWithCustomerRow); err != nil {
+		return err
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -222,7 +295,11 @@ func (s *Server) saveChecklistAsTemplate(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return err
 	}
-	if _, err := s.loadChecklist(r.Context(), u, id); err != nil {
+	cl, err := s.loadChecklist(r.Context(), u, id)
+	if err != nil {
+		return err
+	}
+	if err := require(cl.can.Template); err != nil {
 		return err
 	}
 	var req struct {

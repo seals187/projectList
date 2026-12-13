@@ -11,7 +11,7 @@
   import { sidebar } from '$lib/workspace.svelte';
   import { toast } from '$lib/toasts.svelte';
   import { relTime } from '$lib/relTime';
-  import type { AdminUser, Role } from '$lib/types';
+  import type { AdminUser, ListsSummary, Role } from '$lib/types';
   import SettingsShell from '$lib/components/SettingsShell.svelte';
   import Editable from '$lib/components/Editable.svelte';
   import ConfirmButton from '$lib/components/ConfirmButton.svelte';
@@ -93,9 +93,23 @@
     }
   }
 
+  // personal lists of the selected user: delete them with the user or hand them over
+  let lists = $state<{ userId: number; total: number; shared: number } | null>(null);
+  let transferTo = $state<number | ''>('');
+  $effect(() => {
+    const id = selectedId;
+    lists = null;
+    transferTo = '';
+    if (id && id !== session.user?.id)
+      api.get<ListsSummary>(`/users/${id}/lists`).then(
+        (s) => selectedId === id && (lists = { userId: id, ...s }),
+        () => {}
+      );
+  });
+
   async function remove(u: AdminUser) {
     try {
-      await api.del(`/users/${u.id}`);
+      await api.del(`/users/${u.id}${transferTo !== '' && lists?.userId === u.id ? `?transfer_to=${transferTo}` : ''}`);
       users = users?.filter((x) => x.id !== u.id) ?? null;
       selectedId = null;
     } catch (e) {
@@ -267,6 +281,17 @@
             <button type="button" class="btn-outline h-10 w-full justify-center" onclick={() => resetLink(u)} disabled={busy}>
               <Icon name={u.invited ? 'mail' : 'lock'} size={15} />{u.invited ? t('set.users.resendInvite') : t('set.users.resetPassword')}
             </button>
+            {#if lists?.userId === u.id && lists.total > 0}
+              <div class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200" data-testid="user-lists">
+                <p>{t('users.listsInfo', { name: u.name, n: lists.total, shared: lists.shared })}</p>
+                <select class="input" bind:value={transferTo} aria-label={t('users.listsTransfer')}>
+                  <option value="">{t('users.listsDelete')}</option>
+                  {#each (users ?? []).filter((x) => x.id !== u.id) as o (o.id)}
+                    <option value={o.id}>{t('users.listsTransfer')} {o.name}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
             <ConfirmButton class="flex items-center gap-2 rounded-md px-1 py-1 text-[14.5px] text-red-600 hover:underline dark:text-red-400" onconfirm={() => remove(u)} confirmLabel={t('users.deleteConfirm')}>
               <Icon name="trash" size={15} />{t('set.users.remove')}
             </ConfirmButton>

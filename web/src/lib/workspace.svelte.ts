@@ -11,14 +11,21 @@ import { api } from './api';
 import { syncPrefs } from './syncedPref.svelte';
 import type {
   Checklist,
+  ChecklistHead,
   Customer,
+  Display,
   Favorite,
   FavoriteGroup,
+  Item,
+  ListEntry,
+  Ops,
   Project,
   ProjectStatus,
   SidebarChecklist,
   SidebarCustomer,
   SidebarData,
+  Share,
+  ShareAccess,
   SidebarProject,
   Table,
   Tag
@@ -48,11 +55,13 @@ export interface WorkspaceState {
   statusColors: Partial<Record<ProjectStatus, string>>; // custom status colors #rrggbb (global, set by admins)
   statusWip: Partial<Record<ProjectStatus, number>>; // WIP limit per board column (global, set by admins)
   prefs: Record<string, unknown>; // synced personal settings as last received (live values: syncedPref modules)
+  lists: ListEntry[]; // the user's lists ("Lists" page, sidebar section), newest change first
   loaded: boolean; // first /sidebar response arrived
 }
 
 export const emptyWorkspace = (): WorkspaceState => ({
   customers: [],
+  lists: [],
   myTasks: 0,
   favorites: [],
   favoriteGroups: [],
@@ -75,6 +84,7 @@ export function applySidebarData(s: WorkspaceState, r: SidebarData) {
   s.statusColors = r.status_colors ?? {};
   s.statusWip = r.status_wip ?? {};
   s.prefs = r.prefs ?? {};
+  s.lists = r.lists ?? [];
   s.loaded = true;
 }
 
@@ -158,11 +168,14 @@ export function createWorkspace(o: { transport: WorkspaceTransport; timers?: Wor
     return r;
   }
 
+  const setItemDone = (itemId: number, done: boolean) => write(() => http.post<Item>(`/items/${itemId}/done`, { done }), { invalidate: 400 });
+
   // ---- Lookups ----------------------------------------------------------------------
   const projects = () => state.customers.flatMap((c) => c.projects);
   const findProject = (id: number): SidebarProject | undefined => projects().find((p) => p.id === id);
   const findChecklist = (id: number): SidebarChecklist | undefined => projects().flatMap((p) => p.checklists).find((c) => c.id === id);
   const findCustomer = (id: number): SidebarCustomer | undefined => state.customers.find((c) => c.id === id);
+  const findList = (id: number): ListEntry | undefined => state.lists.find((l) => l.id === id);
   const projectOfChecklist = (id: number) => projects().find((p) => p.checklists.some((c) => c.id === id));
   const projectOfTable = (id: number) => projects().find((p) => p.tables.some((t) => t.id === id));
 
@@ -223,12 +236,45 @@ export function createWorkspace(o: { transport: WorkspaceTransport; timers?: Wor
       }),
 
     // ---- Checklists ----------------------------------------------------------------
-    createChecklist: (projectId: number, title: string) => write(() => http.post<Checklist>(`/projects/${projectId}/checklists`, { title })),
+    /** An empty checklist in the project; without display the server's default (detailed). */
+    createChecklist: (projectId: number, title: string, display?: Display) =>
+      write(() => http.post<Checklist>(`/projects/${projectId}/checklists`, { title, display })),
 
     createChecklistFromTemplate: (projectId: number, body: FromTemplate) => write(() => http.post<Checklist>(`/projects/${projectId}/checklists/from-template`, body)),
 
     renameChecklist: (id: number, title: string) =>
-      write(() => http.patch(`/checklists/${id}`, { title }), { apply: () => assign(findChecklist(id), { title }) }),
+      write(() => http.patch(`/checklists/${id}`, { title }), {
+        apply: () => {
+          const a = assign(findChecklist(id), { title });
+          const b = assign(findList(id), { title });
+          return () => (a?.(), b?.());
+        }
+      }),
+
+    /** Switches between the simple display (a list) and the detailed one; the entries stay. */
+    setChecklistDisplay: (id: number, display: Display) =>
+      write(() => http.patch<ChecklistHead>(`/checklists/${id}`, { display }), { apply: () => assign(findList(id), { display }) }),
+
+    // ---- Personal lists --------------------------------------------------------------
+    /** A personal list of the user: empty (title, display) or from a checklist template. The server answers with its entry of the "Lists". */
+    createList: (body: { title?: string; display?: Display; template_id?: number; values?: Record<string, string> }) =>
+      write(() => http.post<ListEntry>('/lists', body), {
+        after: (entry) => {
+          state.lists = [entry, ...state.lists];
+        }
+      }),
+
+    /** The owner links their list to a project, or (null) makes it personal again. */
+    linkChecklist: (id: number, projectId: number | null) =>
+      write(() => http.put<ChecklistHead>(`/checklists/${id}/project`, { project_id: projectId }), {
+        apply: () => assign(findList(id), { project_id: projectId, project_name: projectId ? (findProject(projectId)?.name ?? '') : '' })
+      }),
+
+    /** The owner shares their personal list with these users, each with an access (replaces the selection). */
+    shareChecklist: (id: number, shares: { user_id: number; access: ShareAccess }[]) =>
+      write(() => http.put<Share[]>(`/checklists/${id}/shares`, { shares }), {
+        apply: () => assign(findList(id), { shared: shares.length > 0 })
+      }),
 
     assignChecklist: (id: number, assigneeId: number | null) => write(() => http.patch(`/checklists/${id}`, { assignee_id: assigneeId })),
 
@@ -245,6 +291,7 @@ export function createWorkspace(o: { transport: WorkspaceTransport; timers?: Wor
         after: () => {
           const p = projectOfChecklist(id);
           if (p) p.checklists = p.checklists.filter((x) => x.id !== id);
+          state.lists = state.lists.filter((x) => x.id !== id);
         }
       }),
 
@@ -320,11 +367,24 @@ export function createWorkspace(o: { transport: WorkspaceTransport; timers?: Wor
         }
       }),
 
-    /** Check off an item (My tasks); progress in the tree follows with the debounced reload. */
-    setItemDone: (itemId: number, done: boolean) => write(() => http.post(`/items/${itemId}/done`, { done }), { invalidate: 400 })
+    /**
+     * The writes of a checklist's entries, for its editors (SimpleList,
+     * BlockEditor): the one path for entry URLs. Each write reloads the tree
+     * debounced (progress); a failure is thrown, the editor rolls back.
+     */
+    itemOps: (checklistId: number): Ops<Item> => ({
+      create: (body) => write(() => http.post<Item>(`/checklists/${checklistId}/items`, body), { invalidate: 400 }),
+      patch: (id, body) => write(() => http.patch<Item>(`/items/${id}`, body), { invalidate: 400 }),
+      remove: (id) => write(() => http.del(`/items/${id}`), { invalidate: 400 }),
+      reorder: (ids) => write(() => http.put<void>(`/checklists/${checklistId}/items/order`, { ids }), { invalidate: 400 }),
+      toggle: (id, done) => setItemDone(id, done)
+    }),
+
+    /** Check off an entry (also My tasks); progress in the tree follows with the debounced reload. */
+    setItemDone
   };
 
-  return { state, refresh, invalidate, batch, findProject, findChecklist, findCustomer, ...ops };
+  return { state, refresh, invalidate, batch, findProject, findChecklist, findCustomer, findList, ...ops };
 }
 
 export type Workspace = ReturnType<typeof createWorkspace>;

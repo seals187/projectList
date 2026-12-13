@@ -22,39 +22,8 @@ func (s *Server) listTemplates(w http.ResponseWriter, r *http.Request, _ authz.U
 }
 
 type templateItemReq struct {
-	Kind        *string `json:"kind"`
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	NoteColor   *string `json:"note_color"`
-	BgColor     *string `json:"bg_color"`
-	Indent      *int64  `json:"indent"`
-	Lang        *string `json:"lang"`
-	Position    *int64  `json:"position"` // only on create: insert before this position
-}
-
-// apply copies the fields that are set onto b.
-func (it templateItemReq) apply(b *block) {
-	if it.Kind != nil {
-		b.Kind = *it.Kind
-	}
-	if it.Title != nil {
-		b.Title = *it.Title
-	}
-	if it.Description != nil {
-		b.Description = *it.Description
-	}
-	if it.BgColor != nil {
-		b.BgColor = *it.BgColor
-	}
-	if it.NoteColor != nil {
-		b.NoteColor = *it.NoteColor
-	}
-	if it.Indent != nil {
-		b.Indent = *it.Indent
-	}
-	if it.Lang != nil {
-		b.Lang = *it.Lang
-	}
+	blockReq
+	Position *int64 `json:"position"` // only on create: insert before this position
 }
 
 // fill validates the fields for creating a template entry.
@@ -69,7 +38,8 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 	var req struct {
 		Name        string            `json:"name"`
 		Description string            `json:"description"`
-		Kind        string            `json:"kind"` // "checklist" (default) or "table" (empty workbook)
+		Kind        string            `json:"kind"`    // "checklist" (default) or "table" (empty workbook)
+		Display     string            `json:"display"` // checklist templates: "simple" or "detailed" (default)
 		Items       []templateItemReq `json:"items"`
 	}
 	if err := decode(w, r, &req); err != nil {
@@ -78,6 +48,10 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 	v := validator{}
 	name := v.text("name", req.Name, 1, 200)
 	desc := v.text("description", req.Description, 0, 10000)
+	display := v.display(req.Display)
+	if display == "" {
+		display = service.DisplayDetailed
+	}
 	if len(req.Items) > 1000 {
 		v["items"] = "too_many"
 	}
@@ -110,6 +84,10 @@ func (s *Server) createTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 		if t, err = q.CreateTemplate(r.Context(), sqlc.CreateTemplateParams{Name: name, Description: desc}); err != nil {
 			return err
 		}
+		if err := q.SetTemplateDisplay(r.Context(), sqlc.SetTemplateDisplayParams{Display: display, ID: t.ID}); err != nil {
+			return err
+		}
+		t.Display = display
 		for _, it := range items {
 			it.TemplateID = t.ID
 			if _, err := q.CreateTemplateItem(r.Context(), it); err != nil {
@@ -151,6 +129,7 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 		Name        *string    `json:"name"`
 		Description *string    `json:"description"`
 		CategoryID  Opt[int64] `json:"category_id"`
+		Display     *string    `json:"display"` // checklist templates only
 	}
 	if err := decode(w, r, &req); err != nil {
 		return err
@@ -160,6 +139,13 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 		return err
 	}
 	v := validator{}
+	var display string
+	if req.Display != nil {
+		display = v.oneOf("display", *req.Display, displays...)
+		if t.Kind == service.KindTable {
+			v["display"] = "invalid_value"
+		}
+	}
 	p := sqlc.UpdateTemplateParams{ID: id, Name: t.Name, Description: t.Description, CategoryID: t.CategoryID}
 	if req.CategoryID.Set {
 		p.CategoryID = nil
@@ -180,7 +166,19 @@ func (s *Server) updateTemplate(w http.ResponseWriter, r *http.Request, _ authz.
 	if err := v.err(); err != nil {
 		return err
 	}
-	t, err = s.q.UpdateTemplate(r.Context(), p)
+	err = db.WithTx(r.Context(), s.db, func(q *sqlc.Queries) error {
+		var err error
+		if t, err = q.UpdateTemplate(r.Context(), p); err != nil {
+			return err
+		}
+		if req.Display != nil {
+			if err := q.SetTemplateDisplay(r.Context(), sqlc.SetTemplateDisplayParams{Display: display, ID: id}); err != nil {
+				return err
+			}
+			t.Display = display
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}

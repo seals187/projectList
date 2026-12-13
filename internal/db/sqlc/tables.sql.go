@@ -77,7 +77,7 @@ func (q *Queries) CreateTable(ctx context.Context, arg CreateTableParams) (Proje
 }
 
 const createTableTemplate = `-- name: CreateTableTemplate :one
-INSERT INTO checklist_templates (name, description, kind, sheet_data) VALUES (?, ?, 'table', ?) RETURNING id, name, description, category_id, kind, sheet_data
+INSERT INTO checklist_templates (name, description, kind, sheet_data) VALUES (?, ?, 'table', ?) RETURNING id, name, description, category_id, kind, sheet_data, display
 `
 
 type CreateTableTemplateParams struct {
@@ -96,6 +96,7 @@ func (q *Queries) CreateTableTemplate(ctx context.Context, arg CreateTableTempla
 		&i.CategoryID,
 		&i.Kind,
 		&i.SheetData,
+		&i.Display,
 	)
 	return i, err
 }

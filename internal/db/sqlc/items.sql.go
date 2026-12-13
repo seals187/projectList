@@ -117,10 +117,10 @@ func (q *Queries) GetItemFull(ctx context.Context, id int64) (GetItemFullRow, er
 }
 
 const getItemWithCustomer = `-- name: GetItemWithCustomer :one
-SELECT i.id, i.checklist_id, i.kind, i.done_at, p.customer_id
+SELECT i.id, i.checklist_id, i.kind, i.done_at, CAST(COALESCE(p.customer_id, 0) AS INTEGER) AS customer_id
 FROM checklist_items i
 JOIN checklists c ON c.id = i.checklist_id
-JOIN projects p ON p.id = c.project_id
+LEFT JOIN projects p ON p.id = c.project_id
 WHERE i.id = ?
 `
 
@@ -132,6 +132,7 @@ type GetItemWithCustomerRow struct {
 	CustomerID  int64      `json:"customer_id"`
 }
 
+// customer_id 0: the entry is in a personal list.
 func (q *Queries) GetItemWithCustomer(ctx context.Context, id int64) (GetItemWithCustomerRow, error) {
 	row := q.db.QueryRowContext(ctx, getItemWithCustomer, id)
 	var i GetItemWithCustomerRow

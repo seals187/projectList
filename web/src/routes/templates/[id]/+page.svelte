@@ -5,7 +5,7 @@
   import { canWrite } from '$lib/session.svelte';
   import { toast } from '$lib/toasts.svelte';
   import { t } from '$lib/i18n.svelte';
-  import type { Ops, Template, TemplateItem } from '$lib/types';
+  import type { Display, Ops, Template, TemplateItem } from '$lib/types';
   import DetailHeader from '$lib/components/DetailHeader.svelte';
   import BlockEditor from '$lib/components/BlockEditor.svelte';
   import Editable from '$lib/components/Editable.svelte';
@@ -120,7 +120,19 @@
         <input bind:this={fileInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" onchange={(e) => importXlsx(e.currentTarget.files?.[0])} data-testid="template-import-file" />
       {/if}
     {/snippet}
-    {#snippet meta()}<FavoriteStar kind="template" id={template!.id} />{/snippet}
+    {#snippet meta()}
+      <FavoriteStar kind="template" id={template!.id} />
+      {#if template!.kind !== 'table'}
+        <!-- the display of the checklists made from this template -->
+        <label class="ml-1 flex items-center gap-1.5 text-[13px] text-zinc-500">
+          {t('templates.display')}
+          <select class="input w-auto! py-0.5!" value={template!.display ?? 'detailed'} disabled={!editable} onchange={(e) => save({ display: e.currentTarget.value as Display })} data-testid="template-display">
+            <option value="simple">{t('lists.simple')}</option>
+            <option value="detailed">{t('lists.detailed')}</option>
+          </select>
+        </label>
+      {/if}
+    {/snippet}
     {#snippet title()}
       <Editable value={template!.name} required disabled={!editable} onsave={(name) => save({ name })} inputClass="font-serif text-2xl! font-bold" />
     {/snippet}

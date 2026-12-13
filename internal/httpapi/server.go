@@ -100,6 +100,8 @@ func New(o Options) http.Handler {
 
 	// User management (admin)
 	mux.Handle("GET /api/users", s.admin(s.listUsers))
+	mux.Handle("GET /api/users/directory", s.authed(s.userDirectory))
+	mux.Handle("GET /api/users/{id}/lists", s.admin(s.userListsSummary))
 	mux.Handle("POST /api/users", s.admin(s.createUser))
 	mux.Handle("POST /api/users/invite", s.admin(s.inviteUser))
 	mux.Handle("POST /api/users/{id}/reset-link", s.admin(s.resetLink))
@@ -152,8 +154,11 @@ func New(o Options) http.Handler {
 	mux.Handle("POST /api/projects/{id}/checklists/from-template", s.writer(s.createChecklistFromTemplate))
 	mux.Handle("PUT /api/projects/{id}/checklists/order", s.writer(s.orderChecklists))
 	mux.Handle("GET /api/checklists/{id}", s.authed(s.getChecklist))
-	mux.Handle("PATCH /api/checklists/{id}", s.writer(s.updateChecklist))
-	mux.Handle("DELETE /api/checklists/{id}", s.writer(s.deleteChecklist))
+	mux.Handle("PATCH /api/checklists/{id}", s.authed(s.updateChecklist))
+	mux.Handle("DELETE /api/checklists/{id}", s.authed(s.deleteChecklist))
+	mux.Handle("PUT /api/checklists/{id}/project", s.authed(s.linkChecklist))
+	mux.Handle("PUT /api/checklists/{id}/shares", s.authed(s.setChecklistShares))
+	mux.Handle("POST /api/lists", s.authed(s.createList))
 	mux.Handle("POST /api/checklists/{id}/save-as-template", s.writer(s.saveChecklistAsTemplate))
 
 	// Tables (spreadsheets)
@@ -168,11 +173,11 @@ func New(o Options) http.Handler {
 	mux.Handle("POST /api/tables/{id}/save-as-template", s.writer(s.saveTableAsTemplate))
 
 	// Items
-	mux.Handle("POST /api/checklists/{id}/items", s.writer(s.createItem))
-	mux.Handle("PUT /api/checklists/{id}/items/order", s.writer(s.orderItems))
-	mux.Handle("PATCH /api/items/{id}", s.writer(s.updateItem))
-	mux.Handle("POST /api/items/{id}/done", s.writer(s.setItemDone))
-	mux.Handle("DELETE /api/items/{id}", s.writer(s.deleteItem))
+	mux.Handle("POST /api/checklists/{id}/items", s.authed(s.createItem))
+	mux.Handle("PUT /api/checklists/{id}/items/order", s.authed(s.orderItems))
+	mux.Handle("PATCH /api/items/{id}", s.authed(s.updateItem))
+	mux.Handle("POST /api/items/{id}/done", s.authed(s.setItemDone))
+	mux.Handle("DELETE /api/items/{id}", s.authed(s.deleteItem))
 
 	// Templates
 	mux.Handle("GET /api/templates", s.authed(s.listTemplates))

@@ -4,6 +4,7 @@ import type { ProjectStatus } from './types';
 import { t } from './i18n.svelte';
 import { sidebar } from './workspace.svelte';
 import { BOARD_STATUSES } from './projectQuery';
+import { isComplete } from './sections';
 
 /** Order of the columns on the board (without "archived"), defined in projectQuery. */
 export { BOARD_STATUSES };
@@ -47,7 +48,7 @@ export function statusBadgeStyle(s: ProjectStatus) {
 }
 
 /** Progress bar: done = green, otherwise accent. */
-export const barCls = (done: number, total: number) => (total > 0 && done === total ? 'bg-emerald-500' : 'bg-accent-500');
+export const barCls = (done: number, total: number) => (isComplete({ done, total }) ? 'bg-emerald-500' : 'bg-accent-500');
 
 /** Display name without code prefix: "(KA) Kunde-A" → "Kunde-A". */
 export function customerLabel(name: string): string {

@@ -12,6 +12,7 @@
 // Transport and timers are injectable so the timing is unit tested
 // (syncedPref.test.ts).
 import { api, errorText } from './api';
+import type { ClientPrefKey } from './api.gen';
 import { toast } from './toasts.svelte';
 
 /** What the server sends with the sidebar data (see SidebarData in types.ts). */
@@ -145,7 +146,12 @@ export class SyncedPref<T> {
 const registry = new Set<SyncedPref<unknown>>();
 let lastSource: PrefSource | null = null;
 
-/** Creates and registers a synced pref (takes over the last payload if one arrived already). */
+/**
+ * Creates and registers a synced pref (takes over the last payload if one arrived already).
+ * The key is one the server accepts (clientPrefKeys in Go); another key needs its own url.
+ */
+export function syncedPref<T>(key: ClientPrefKey, o: SyncedPrefOptions<T>): SyncedPref<T>;
+export function syncedPref<T>(key: string, o: SyncedPrefOptions<T> & { url: string }): SyncedPref<T>;
 export function syncedPref<T>(key: string, o: SyncedPrefOptions<T>): SyncedPref<T> {
   const p = new SyncedPref(key, o);
   registry.add(p as SyncedPref<unknown>);

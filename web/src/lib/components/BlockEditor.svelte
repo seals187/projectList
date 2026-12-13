@@ -16,7 +16,8 @@
   import { BlockListModel, type Field } from '$lib/blockListModel';
   import { SvelteSet } from 'svelte/reactivity';
   import { colorLabel, HUES, ROW_BG, SHADES, SWATCH } from '$lib/palette';
-  import { filterKinds, headingLevel, headingStats, hiddenBlocks, isHeading, sectionColors, isTextual, numbering, SHORTCUTS } from '$lib/blocks';
+  import { filterKinds, headingLevel, hiddenBlocks, isHeading, sectionColors, isTextual, numbering, SHORTCUTS } from '$lib/blocks';
+  import { headingStats } from '$lib/sections';
   import {
     caretAtEnd,
     caretAtStart,

@@ -3,7 +3,7 @@
 // browser history (back/forward = popstate with delta), and the description of
 // each entry (name, type icon) plus the breadcrumb of the current page.
 import type { EntityType } from './entityTypes';
-import type { SidebarCustomer, TemplateSummary } from './types';
+import type { ListEntry, SidebarCustomer, TemplateSummary } from './types';
 
 export interface HistEntry {
   path: string;
@@ -45,7 +45,7 @@ export function backList(h: Hist, max = 8): { entry: HistEntry; delta: number }[
 
 // ---- Descriptions ------------------------------------------------------------------
 
-export type PageIcon = 'home' | 'tasks' | 'building2' | 'template' | 'archive' | 'chart' | 'settings' | 'grid' | 'columns' | 'list' | 'calendar' | 'timeline';
+export type PageIcon = 'home' | 'tasks' | 'listChecks' | 'building2' | 'template' | 'archive' | 'chart' | 'settings' | 'grid' | 'columns' | 'list' | 'calendar' | 'timeline';
 
 // overview: the view is shown by its icon (cards = default, not in the URL)
 const VIEW_ICON: Record<string, PageIcon> = { cards: 'grid', board: 'columns', list: 'list', calendar: 'calendar', timeline: 'timeline' };
@@ -58,11 +58,13 @@ export interface Described {
 export interface NavData {
   customers: readonly SidebarCustomer[];
   templates: readonly TemplateSummary[] | null;
+  lists?: readonly ListEntry[]; // personal lists: Lists / list
 }
 export interface NavTexts {
   overview: string;
   view: (v: string) => string | null; // name of an overview view ("Kalender")
   myTasks: string;
+  lists: string;
   customers: string;
   templates: string;
   archive: string;
@@ -114,6 +116,9 @@ function pageCrumbs(path: string, search: string, data: NavData, tx: NavTexts): 
       const type = m[1] === 'checklists' ? ('checklist' as const) : ('table' as const);
       const l = (type === 'checklist' ? lists : tables).get(id);
       const p = l ? projects.get(l.projectId) : undefined;
+      // a personal list (no project): Lists / list
+      const own = type === 'checklist' && !l ? data.lists?.find((x) => x.id === id) : undefined;
+      if (own) return [{ label: tx.lists, icon: 'listChecks', href: '/lists' }, { label: own.title, type }];
       return l && p
         ? [customersCrumb, customerCrumb(p.customer), { label: p.name, type: 'project', href: `/projects/${l.projectId}` }, { label: l.title, type }]
         : [customersCrumb, { label: '…', type }];
@@ -142,6 +147,10 @@ export function describe(path: string, search: string, data: NavData, tx: NavTex
     return { label: tx.overview, icon: VIEW_ICON[v] ?? 'grid', ...(name ? { sub: name } : {}) };
   }
   if (path.startsWith('/tasks')) return { label: tx.myTasks, icon: 'tasks' };
+  if (path.startsWith('/lists')) {
+    const l = data.lists?.find((x) => x.id === Number(new URLSearchParams(search).get('id')));
+    return { label: tx.lists, icon: 'listChecks', ...(l ? { sub: l.title } : {}) };
+  }
   if (path.startsWith('/customers')) return { label: tx.customers, icon: 'building2' };
   if (path.startsWith('/templates')) return { label: tx.templates, icon: 'template' };
   if (path.startsWith('/archive')) return { label: tx.archive, icon: 'archive' };

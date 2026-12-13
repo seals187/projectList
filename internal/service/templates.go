@@ -17,7 +17,9 @@ import (
 // do not affect the checklist. template_id is only an origin
 // reference. If title is empty, the template name is used. With Values, the
 // variables ({{key}}) in title, items and descriptions are replaced. Every
-// application is logged in template_uses ("used" in the library).
+// application is logged in template_uses ("used" in the library). With
+// projectID 0 the checklist becomes a personal list of opts.OwnerID. The
+// checklist gets the display of the template.
 func ApplyTemplate(ctx context.Context, d *sql.DB, projectID, templateID int64, title string, opts ...ApplyOptions) (sqlc.Checklist, error) {
 	var o ApplyOptions
 	if len(opts) > 0 {
@@ -55,13 +57,22 @@ func ApplyTemplate(ctx context.Context, d *sql.DB, projectID, templateID int64, 
 			title = tmpl.Name
 		}
 		title = sub(title)
-		pos, err := q.NextChecklistPosition(ctx, projectID)
-		if err != nil {
-			return err
+		if projectID == 0 {
+			if o.OwnerID == 0 {
+				return ErrNoOwner
+			}
+			cl, err = q.CreatePersonalList(ctx, sqlc.CreatePersonalListParams{
+				OwnerID: &o.OwnerID, Title: title, TemplateID: &templateID, Display: tmpl.Display,
+			})
+		} else {
+			var pos int64
+			if pos, err = q.NextChecklistPosition(ctx, &projectID); err != nil {
+				return err
+			}
+			cl, err = q.CreateChecklist(ctx, sqlc.CreateChecklistParams{
+				ProjectID: &projectID, Title: title, TemplateID: &templateID, Position: pos, Display: tmpl.Display,
+			})
 		}
-		cl, err = q.CreateChecklist(ctx, sqlc.CreateChecklistParams{
-			ProjectID: projectID, Title: title, TemplateID: &templateID, Position: pos,
-		})
 		if err != nil {
 			return err
 		}
@@ -72,9 +83,9 @@ func ApplyTemplate(ctx context.Context, d *sql.DB, projectID, templateID int64, 
 				return err
 			}
 		}
-		pid, cid := projectID, cl.ID
+		cid := cl.ID
 		return q.AddTemplateUse(ctx, sqlc.AddTemplateUseParams{
-			TemplateID: templateID, ProjectID: &pid, ChecklistID: &cid, RuleID: o.RuleID, UsedAt: o.Now.UTC().Format(time.RFC3339),
+			TemplateID: templateID, ProjectID: cl.ProjectID, ChecklistID: &cid, RuleID: o.RuleID, UsedAt: o.Now.UTC().Format(time.RFC3339),
 		})
 	})
 	return cl, err
@@ -89,10 +100,18 @@ func SaveChecklistAsTemplate(ctx context.Context, d *sql.DB, checklistID int64, 
 		if err != nil {
 			return err
 		}
+		cl, err := q.GetChecklist(ctx, checklistID)
+		if err != nil {
+			return err
+		}
 		tmpl, err = q.CreateTemplate(ctx, sqlc.CreateTemplateParams{Name: name, Description: description})
 		if err != nil {
 			return err
 		}
+		if err := q.SetTemplateDisplay(ctx, sqlc.SetTemplateDisplayParams{Display: cl.Display, ID: tmpl.ID}); err != nil {
+			return err
+		}
+		tmpl.Display = cl.Display
 		for i, it := range items {
 			if _, err := q.CreateTemplateItem(ctx, BlockOfItem(it).TemplateItem(tmpl.ID, int64(i))); err != nil {
 				return err
@@ -105,7 +124,8 @@ func SaveChecklistAsTemplate(ctx context.Context, d *sql.DB, checklistID int64, 
 
 // ApplyOptions of ApplyTemplate.
 type ApplyOptions struct {
-	Values map[string]string // variable values (see ResolveValues); nil = no replacement
-	RuleID *int64            // automation rule that applied the template
-	Now    time.Time         // zero = time.Now
+	Values  map[string]string // variable values (see ResolveValues); nil = no replacement
+	RuleID  *int64            // automation rule that applied the template
+	OwnerID int64             // owner of the personal list (projectID 0)
+	Now     time.Time         // zero = time.Now
 }

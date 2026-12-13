@@ -115,7 +115,7 @@ func (l *Lifecycle) UpdateProject(ctx context.Context, a Actor, prev sqlc.Projec
 		return p, err
 	}
 	if !samePtr(p.OwnerID, prev.OwnerID) {
-		if err := l.Q.AssignChecklistsToOwner(ctx, sqlc.AssignChecklistsToOwnerParams{NewOwner: p.OwnerID, ProjectID: p.ID, OldOwner: prev.OwnerID}); err != nil {
+		if err := l.Q.AssignChecklistsToOwner(ctx, sqlc.AssignChecklistsToOwnerParams{NewOwner: p.OwnerID, ProjectID: &p.ID, OldOwner: prev.OwnerID}); err != nil {
 			return p, err
 		}
 	}
@@ -229,7 +229,8 @@ type Instance struct {
 	Table     *sqlc.ProjectTable
 }
 
-// InstantiateReq describes applying a template to a project.
+// InstantiateReq describes applying a template to a project, or (ProjectID 0)
+// making a personal list of the actor from a checklist template.
 type InstantiateReq struct {
 	ProjectID  int64
 	TemplateID int64
@@ -257,6 +258,19 @@ func (l *Lifecycle) Instantiate(ctx context.Context, a Actor, req InstantiateReq
 		return Instance{}, err
 	}
 	opts := ApplyOptions{Values: vals, RuleID: req.RuleID, Now: now}
+	if a.ID != nil {
+		opts.OwnerID = *a.ID
+	}
+	if req.ProjectID == 0 {
+		if tmpl.Kind == KindTable {
+			return Instance{}, ErrTemplateKind // tables exist only in projects
+		}
+		cl, err := ApplyTemplate(ctx, l.DB, 0, req.TemplateID, req.Title, opts)
+		if err != nil {
+			return Instance{}, err
+		}
+		return Instance{Checklist: &cl}, nil // personal lists have no activity log
+	}
 	if tmpl.Kind == KindTable {
 		t, err := ApplyTableTemplate(ctx, l.DB, req.ProjectID, req.TemplateID, req.Title, a.ID, opts)
 		if err != nil {
@@ -301,12 +315,12 @@ func (l *Lifecycle) Duplicate(ctx context.Context, a Actor, src sqlc.Project, na
 				return err
 			}
 		}
-		checklists, err := q.ListChecklistsByProject(ctx, src.ID)
+		checklists, err := q.ListChecklistsByProject(ctx, &src.ID)
 		if err != nil {
 			return err
 		}
 		for _, c := range checklists {
-			cl, err := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: c.Title, TemplateID: c.TemplateID, Position: c.Position})
+			cl, err := q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Title: c.Title, TemplateID: c.TemplateID, Position: c.Position, Display: c.Display})
 			if err != nil {
 				return err
 			}

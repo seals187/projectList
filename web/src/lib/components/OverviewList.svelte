@@ -27,6 +27,7 @@
   import ProjectMenu from './ProjectMenu.svelte';
   import { myColors } from '$lib/myColors.svelte';
   import type { SidebarCustomer } from '$lib/types';
+  import { isComplete } from '$lib/sections';
 
   let {
     groups,
@@ -60,7 +61,7 @@
       .filter(Boolean)
       .join(' ')
   );
-  const barColor = (done: number, total: number) => (total > 0 && done === total ? 'bg-emerald-500' : 'bg-[var(--accent-primary)]');
+  const barColor = (done: number, total: number) => (isComplete({ done, total }) ? 'bg-emerald-500' : 'bg-[var(--accent-primary)]');
 
   // right click on a customer card: customer menu (incl. card color of the list);
   // project rows have their own menu (projectMenu)

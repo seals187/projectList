@@ -21,6 +21,7 @@
     overview: t('nav.overview'),
     view: (v) => (['cards', 'board', 'list', 'calendar', 'timeline'].includes(v) ? t(`overview.view.${v}` as TKey) : null),
     myTasks: t('nav.myTasks'),
+    lists: t('nav.lists'),
     customers: t('nav.customers'),
     templates: t('nav.templates'),
     archive: t('nav.archive'),
@@ -31,7 +32,7 @@
       return it ? t(it.label as TKey) : null;
     }
   });
-  const data = $derived({ customers: sidebar.customers, templates: templatesIndex.list });
+  const data = $derived({ customers: sidebar.customers, templates: templatesIndex.list, lists: sidebar.lists });
 
   const crumbs = $derived(crumbsFor(page.url.pathname, page.url.search, data, texts));
   // history menu: all earlier pages (main pages and settings sub pages included)

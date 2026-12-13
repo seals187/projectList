@@ -61,6 +61,14 @@ sql:
             go_type:
               type: "int64"
               pointer: true
+          - column: "checklists.project_id"
+            go_type:
+              type: "int64"
+              pointer: true
+          - column: "checklists.owner_id"
+            go_type:
+              type: "int64"
+              pointer: true
           - column: "automation_rules.target_project_id"
             go_type:
               type: "int64"

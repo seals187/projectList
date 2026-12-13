@@ -47,6 +47,7 @@
   import CustomerMenu from '$lib/components/CustomerMenu.svelte';
   import ProjectMenu from '$lib/components/ProjectMenu.svelte';
   import ChecklistMenu from '$lib/components/ChecklistMenu.svelte';
+  import { menuTargetOfSidebar } from '$lib/listsModel';
   import { page } from '$app/state';
 
   type Tab = 'customers' | 'personal';
@@ -332,6 +333,6 @@
   {:else if m.t === 'project'}
     <ProjectMenu project={m.project} customer={m.customer} x={m.x} y={m.y} onclose={() => (menu = null)} />
   {:else}
-    <ChecklistMenu checklist={m.checklist} project={m.project} x={m.x} y={m.y} onclose={() => (menu = null)} />
+    <ChecklistMenu target={menuTargetOfSidebar(m.checklist, m.project)} x={m.x} y={m.y} openPage openProject onclose={() => (menu = null)} />
   {/if}
 {/if}

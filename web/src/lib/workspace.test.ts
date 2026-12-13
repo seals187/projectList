@@ -31,12 +31,13 @@ function payload(): SidebarData {
   return {
     customers: [
       cust(1, [
-        proj(1, { checklists: [{ id: 11, title: 'A', total: 1, done: 0, next_due: '' }, { id: 12, title: 'B', total: 0, done: 0, next_due: '' }], tables: [{ id: 21, title: 'T' }] }),
+        proj(1, { checklists: [{ id: 11, title: 'A', total: 1, done: 0, next_due: '', display: 'detailed', can: { edit: true, share: false, link: false, delete: true, template: true } }, { id: 12, title: 'B', total: 0, done: 0, next_due: '', display: 'simple', can: { edit: true, share: false, link: false, delete: true, template: true } }], tables: [{ id: 21, title: 'T' }] }),
         proj(2, { board_position: 1 })
       ]),
       cust(2, [proj(3, { status: 'planning' })])
     ],
     my_tasks: 2,
+    lists: [],
     favorites: [],
     tags: [{ id: 5, name: 'x', color: '#000' }] as SidebarData['tags'],
     status_labels: {},
@@ -243,6 +244,32 @@ describe('workspace store', () => {
     await ws.setItemDone(5, true);
     expect(srv.calls).toEqual(['POST /items/5/done {"done":true}']);
     expect(clock.delays()).toEqual([400]);
+  });
+
+  it('entry writes of an editor: one path with "My tasks", each reloads debounced, a failure is thrown', async () => {
+    const { ws, srv, clock } = t;
+    const ops = ws.itemOps(3);
+    await ops.create({ title: 'x' });
+    await ops.patch(5, { title: 'y' });
+    await ops.reorder([5, 6]);
+    await ops.toggle!(5, true);
+    await ops.remove(6);
+    expect(srv.calls).toEqual([
+      'POST /checklists/3/items {"title":"x"}',
+      'PATCH /items/5 {"title":"y"}',
+      'PUT /checklists/3/items/order {"ids":[5,6]}',
+      'POST /items/5/done {"done":true}',
+      'DELETE /items/6'
+    ]);
+    expect(clock.delays().every((d) => d === 400)).toBe(true);
+    srv.failNext();
+    await expect(ops.patch(5, { title: 'z' })).rejects.toThrow();
+  });
+
+  it('a list created by the server goes to the top of the "Lists" with what the server sent', async () => {
+    const { ws } = t;
+    await ws.createList({ title: 'new' });
+    expect(ws.state.lists[0]).toMatchObject({ id: 99, title: 'new' });
   });
 
   it('batch: several writes, one reload at the end (also after an error)', async () => {

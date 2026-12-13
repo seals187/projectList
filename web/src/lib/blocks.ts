@@ -56,64 +56,8 @@ export function numbering(rows: Row[]): Map<number, number> {
   return out;
 }
 
-export interface SectionStat {
-  id: number;
-  title: string;
-  done: number;
-  total: number;
-}
-
-/** H1 sections with progress of the following items (up to the next H1). */
-export function computeSections(items: (Row & { done_at?: string | null })[], idOf: (r: Row) => number = (r) => r.id): SectionStat[] {
-  const out: SectionStat[] = [];
-  let cur: SectionStat | null = null;
-  for (const it of items) {
-    if (it.kind === 'h1') {
-      cur = { id: idOf(it), title: it.title, done: 0, total: 0 };
-      out.push(cur);
-    } else if (it.kind === 'item' && cur) {
-      cur.total++;
-      if (it.done_at) cur.done++;
-    }
-  }
-  return out;
-}
-
 /** Level of a heading (1–4), otherwise 0. */
 export const headingLevel = (k: Kind) => (isHeading(k) ? Number(k[1]) : 0);
-
-export interface HeadingStat {
-  blocks: number; // blocks in the section (up to the next heading of the same or higher level)
-  done: number;
-  total: number;
-}
-
-/**
- * Progress and size per heading. A section extends up to the next heading
- * of the same or higher level (so H2 ends at H1 or H2).
- */
-export function headingStats(rows: (Row & { done_at?: string | null })[]): Map<number, HeadingStat> {
-  const out = new Map<number, HeadingStat>();
-  const open: { level: number; stat: HeadingStat }[] = [];
-  for (const r of rows) {
-    const lvl = headingLevel(r.kind);
-    if (lvl) while (open.length && open[open.length - 1].level >= lvl) open.pop();
-    for (const o of open) {
-      o.stat.blocks++;
-      if (r.kind === 'item') {
-        o.stat.total++;
-        if (r.done_at) o.stat.done++;
-      }
-    }
-    if (lvl) {
-      const stat = { blocks: 0, done: 0, total: 0 };
-      out.set(r.id, stat);
-      open.push({ level: lvl, stat });
-    }
-  }
-  return out;
-}
-
 
 /**
  * Section color per block: a heading's color applies to its whole section;
@@ -159,18 +103,6 @@ export function hiddenBlocks(rows: Row[], collapsed: { has(id: number): boolean 
     if (lvl && collapsed.has(r.id)) hideLevel = lvl;
   }
   return out;
-}
-
-/** Progress (only checklist items count). */
-export function countProgress(items: (Row & { done_at?: string | null })[]) {
-  let done = 0,
-    total = 0;
-  for (const it of items) {
-    if (it.kind !== 'item') continue;
-    total++;
-    if (it.done_at) done++;
-  }
-  return { done, total };
 }
 
 /** Filters the block types for the slash menu. */

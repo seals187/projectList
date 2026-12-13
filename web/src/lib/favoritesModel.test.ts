@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveNode } from './favLayout';
 import { favoritesLayout, layoutToOrder, resolveFavorites } from './favoritesModel';
-import type { Favorite, FavoriteGroup, SidebarCustomer, TemplateSummary } from './types';
+import type { Favorite, FavoriteGroup, ListEntry, SidebarCustomer, TemplateSummary } from './types';
 
 const fav = (kind: Favorite['kind'], id: number, group_id: number | null, position: number): Favorite => ({ kind, id, group_id, position });
 const groups: FavoriteGroup[] = [
@@ -55,13 +55,16 @@ describe('favoritesModel', () => {
       }
     ] as unknown as SidebarCustomer[];
     const templates = [{ id: 4, name: 'Server-Installation', description: '', item_count: 12 }] as TemplateSummary[];
-    const tr = { nProjects: (n: number) => `${n} Projekte`, nItems: (n: number) => `${n} Einträge` };
-    const r = resolveFavorites(favorites, customers, templates, tr);
+    const tr = { nProjects: (n: number) => `${n} Projekte`, nItems: (n: number) => `${n} Einträge`, personal: 'Persönlich' };
+    const r = resolveFavorites(favorites, customers, templates, [], tr);
     expect(r.get('customer:1')).toMatchObject({ name: '(ZU) Kantonsspital Zug', context: '3 Projekte', href: '/customers/1' });
     expect(r.get('project:2')).toMatchObject({ name: '(ZU) New Opale PROD SRV', context: '(ZU) Kantonsspital Zug', href: '/projects/2' });
     expect(r.get('checklist:9')).toMatchObject({ name: 'ZU-CL-New_OBP_SRV', context: '(ZU) New THF PROD SRV', href: '/checklists/9' });
     expect(r.get('template:4')).toMatchObject({ name: 'Server-Installation', context: '12 Einträge', href: '/templates/4' });
     // not visible (deleted / no access / templates not loaded) → skipped
-    expect(resolveFavorites([fav('project', 77, null, 0), fav('template', 4, null, 0)], customers, null, tr).size).toBe(0);
+    expect(resolveFavorites([fav('project', 77, null, 0), fav('template', 4, null, 0)], customers, null, [], tr).size).toBe(0);
+    // a personal list (no project) opens in "Lists"
+    const own = [{ id: 30, title: 'Einkauf', project_id: null }] as unknown as ListEntry[];
+    expect(resolveFavorites([fav('checklist', 30, null, 0)], customers, null, own, tr).get('checklist:30')).toMatchObject({ name: 'Einkauf', context: 'Persönlich', href: '/lists?id=30' });
   });
 });

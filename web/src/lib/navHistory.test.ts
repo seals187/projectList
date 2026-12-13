@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyNav, backList, clearHistory, crumbsFor, describe as describeEntry, type Hist, type NavTexts } from './navHistory';
-import type { SidebarCustomer, TemplateSummary } from './types';
+import type { ListEntry, SidebarCustomer, TemplateSummary } from './types';
 
 const nav = (type: string, path: string, delta?: number, search = '') => ({ type, delta, path, search });
 const paths = (h: Hist) => h.entries.map((e) => e.path).join(' ') + ` @${h.index}`;
@@ -62,6 +62,7 @@ describe('breadcrumb and history labels', () => {
     overview: 'Übersicht',
     view: (v) => ({ list: 'Liste', timeline: 'Zeitachse', cards: 'Karten' })[v] ?? null,
     myTasks: 'Meine Aufgaben',
+    lists: 'Listen',
     customers: 'Kunden',
     templates: 'Templates',
     archive: 'Archive',
@@ -82,6 +83,12 @@ describe('breadcrumb and history labels', () => {
       { label: 'New OBP SRV', type: 'project', href: '/projects/2' },
       { label: 'Installation', type: 'checklist' }
     ]);
+  });
+
+  it('personal list: overview / lists / list', () => {
+    const withLists = { ...data, lists: [{ id: 30, title: 'Einkauf' }] as unknown as ListEntry[] };
+    expect(crumbsFor('/checklists/30', '', withLists, tx)).toEqual([home, { label: 'Listen', icon: 'listChecks', href: '/lists' }, { label: 'Einkauf', type: 'checklist' }]);
+    expect(describeEntry('/lists', '?id=30', withLists, tx)).toEqual({ label: 'Listen', icon: 'listChecks', sub: 'Einkauf' });
   });
 
   it('table: like a checklist, below its project', () => {

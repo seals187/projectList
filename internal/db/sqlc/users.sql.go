@@ -287,6 +287,39 @@ func (q *Queries) ListMembershipsForUser(ctx context.Context, userID int64) ([]i
 	return items, nil
 }
 
+const listUserDirectory = `-- name: ListUserDirectory :many
+SELECT id, name FROM users ORDER BY name COLLATE NOCASE, id
+`
+
+type ListUserDirectoryRow struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// All users with id and name (to share a personal list).
+func (q *Queries) ListUserDirectory(ctx context.Context) ([]ListUserDirectoryRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUserDirectory)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserDirectoryRow{}
+	for rows.Next() {
+		var i ListUserDirectoryRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, email, name, password_hash, role, created_at, last_seen_at, invited_at FROM users ORDER BY name COLLATE NOCASE, id
 `

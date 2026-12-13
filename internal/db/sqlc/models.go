@@ -5,6 +5,7 @@
 package sqlc
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/seals187/projectList/internal/dbtypes"
@@ -54,12 +55,15 @@ type Background struct {
 
 type Checklist struct {
 	ID         int64  `json:"id"`
-	ProjectID  int64  `json:"project_id"`
+	ProjectID  *int64 `json:"project_id"`
 	Title      string `json:"title"`
 	TemplateID *int64 `json:"template_id"`
 	Position   int64  `json:"position"`
 	AssigneeID *int64 `json:"assignee_id"`
 	CreatedAt  string `json:"created_at"`
+	OwnerID    *int64 `json:"owner_id"`
+	Display    string `json:"display"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 type ChecklistItem struct {
@@ -81,6 +85,18 @@ type ChecklistItem struct {
 	CreatedAt   string     `json:"created_at"`
 }
 
+type ChecklistMember struct {
+	ChecklistID int64         `json:"checklist_id"`
+	UserID      sql.NullInt64 `json:"user_id"`
+	Access      string        `json:"access"`
+}
+
+type ChecklistShare struct {
+	ChecklistID int64  `json:"checklist_id"`
+	UserID      int64  `json:"user_id"`
+	Access      string `json:"access"`
+}
+
 type ChecklistTemplate struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
@@ -88,6 +104,7 @@ type ChecklistTemplate struct {
 	CategoryID  *int64 `json:"category_id"`
 	Kind        string `json:"kind"`
 	SheetData   string `json:"sheet_data"`
+	Display     string `json:"display"`
 }
 
 type Customer struct {

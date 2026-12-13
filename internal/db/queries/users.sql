@@ -74,3 +74,7 @@ WHERE t.id = ? AND t.expires_at > ?;
 
 -- name: DeleteExpiredUserTokens :execrows
 DELETE FROM user_tokens WHERE expires_at <= ?;
+
+-- name: ListUserDirectory :many
+-- All users with id and name (to share a personal list).
+SELECT id, name FROM users ORDER BY name COLLATE NOCASE, id;

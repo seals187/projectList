@@ -95,7 +95,7 @@
             const archived = c.project_status === 'archived';
             return {
               label: c.title,
-              hint: entitySubtitle(t('entity.checklist'), c.project_name),
+              hint: entitySubtitle(t('entity.checklist'), c.project_name || t('lists.personal')),
               type: 'checklist' as const,
               href: `/checklists/${c.id}`,
               group: t('search.checklists'),

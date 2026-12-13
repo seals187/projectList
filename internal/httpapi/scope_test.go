@@ -16,7 +16,7 @@ func TestCustomerScope(t *testing.T) {
 	ctx := context.Background()
 	c, _ := e.q.CreateCustomer(ctx, sqlc.CreateCustomerParams{Name: "Kunde"})
 	p, _ := e.q.CreateProject(ctx, sqlc.CreateProjectParams{CustomerID: c.ID, Name: "P", Status: "active"})
-	cl, _ := e.q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: p.ID, Title: "L"})
+	cl, _ := e.q.CreateChecklist(ctx, sqlc.CreateChecklistParams{ProjectID: &p.ID, Display: "detailed", Title: "L"})
 	tbl, err := e.q.CreateTable(ctx, sqlc.CreateTableParams{ProjectID: p.ID, Title: "T", Data: "[]", CreatedAt: "x", UpdatedAt: "x"})
 	if err != nil {
 		t.Fatal(err)

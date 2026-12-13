@@ -15,7 +15,7 @@
     oncreated,
     oncancel
   }: {
-    projectId: number;
+    projectId: number | null; // null: a personal list of the user (checklist templates only)
     kind?: K;
     oncreated: (created: K extends 'table' ? Table : Checklist) => void;
     oncancel: () => void;
@@ -68,7 +68,7 @@
     if (!selected) return;
     busy = true;
     try {
-      const url = `/projects/${projectId}/${isTable ? 'tables' : 'checklists'}/from-template`;
+      const url = projectId === null ? '/lists' : `/projects/${projectId}/${isTable ? 'tables' : 'checklists'}/from-template`;
       oncreated(await api.post<K extends 'table' ? Table : Checklist>(url, { template_id: selected, title, values }));
     } catch (e) {
       toast(errorText(e));

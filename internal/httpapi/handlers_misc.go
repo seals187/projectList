@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,11 +28,13 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 type sidebarChecklist struct {
-	ID      int64  `json:"id"`
-	Title   string `json:"title"`
-	Total   int64  `json:"total"`
-	Done    int64  `json:"done"`
-	NextDue string `json:"next_due"` // next due date of open entries, "" = none
+	ID      int64           `json:"id"`
+	Title   string          `json:"title"`
+	Total   int64           `json:"total"`
+	Done    int64           `json:"done"`
+	NextDue string          `json:"next_due"` // next due date of open entries, "" = none
+	Display string          `json:"display"`
+	Can     checklistRights `json:"can"`
 }
 
 type sidebarProject struct {
@@ -121,7 +124,10 @@ func (s *Server) sidebar(w http.ResponseWriter, r *http.Request, u authz.User) e
 
 	byProject := make(map[int64][]sidebarChecklist, len(projects))
 	for _, c := range checklists {
-		byProject[c.ProjectID] = append(byProject[c.ProjectID], sidebarChecklist{ID: c.ID, Title: c.Title, Total: c.Total, Done: c.Done, NextDue: c.NextDue})
+		byProject[*c.ProjectID] = append(byProject[*c.ProjectID], sidebarChecklist{
+			ID: c.ID, Title: c.Title, Total: c.Total, Done: c.Done, NextDue: c.NextDue, Display: c.Display,
+			Can: rightsOf(c.ProjectID, ownMembership(c.OwnerID, u), u),
+		})
 	}
 	tablesByProject := make(map[int64][]sidebarTable, len(projects))
 	for _, t := range tables {
@@ -161,9 +167,13 @@ func (s *Server) sidebar(w http.ResponseWriter, r *http.Request, u authz.User) e
 	if err != nil {
 		return err
 	}
+	lists, err := s.q.ListLists(ctx, sqlc.ListListsParams{Me: u.ID, UserID: filter})
+	if err != nil {
+		return err
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"customers": out, "my_tasks": myTasks, "favorites": toFavoriteDTOs(favorites),
-		"favorite_groups": toFavoriteGroupDTOs(groups),
-		"tags":            tags, "status_labels": statuses.Labels, "status_colors": statuses.Colors, "status_wip": statuses.WIP,
+		"favorite_groups": toFavoriteGroupDTOs(groups), "lists": toListEntries(lists, u),
+		"tags": tags, "status_labels": statuses.Labels, "status_colors": statuses.Colors, "status_wip": statuses.WIP,
 		"board_hidden": boardHidden, "prefs": prefs,
 	})
 	return nil
@@ -224,11 +234,11 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request, u authz.User) 
 		get(n.ProjectID).NextStep = n.NextStep
 	}
 	for _, t := range teams {
-		p := get(t.ProjectID)
+		p := get(*t.ProjectID) // joined with projects: never nil
 		p.Team = append(p.Team, overviewPerson{ID: t.UserID, Name: t.UserName})
 	}
 	for _, c := range checklists {
-		get(c.ProjectID).Checklists[c.ID] = overviewChecklist{AssigneeID: c.AssigneeID, AssigneeName: c.AssigneeName, Overdue: c.Overdue}
+		get(*c.ProjectID).Checklists[c.ID] = overviewChecklist{AssigneeID: c.AssigneeID, AssigneeName: c.AssigneeName, Overdue: c.Overdue}
 	}
 	for _, l := range last {
 		at := l.CreatedAt
@@ -290,7 +300,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, u authz.User) er
 	if err != nil {
 		return err
 	}
-	checklists, err := s.q.SearchChecklists(r.Context(), sqlc.SearchChecklistsParams{Needle: q, Scope: scope, UserID: filter})
+	checklists, err := s.q.SearchChecklists(r.Context(), sqlc.SearchChecklistsParams{Needle: q, Scope: scope, UserID: filter, Me: sql.NullInt64{Int64: u.ID, Valid: true}})
 	if err != nil {
 		return err
 	}

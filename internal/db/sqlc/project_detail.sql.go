@@ -198,7 +198,7 @@ type ListOverviewChecklistsParams struct {
 
 type ListOverviewChecklistsRow struct {
 	ID           int64  `json:"id"`
-	ProjectID    int64  `json:"project_id"`
+	ProjectID    *int64 `json:"project_id"`
 	AssigneeID   *int64 `json:"assignee_id"`
 	AssigneeName string `json:"assignee_name"`
 	Overdue      int64  `json:"overdue"`

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/seals187/projectList/internal/auth"
 	"github.com/seals187/projectList/internal/authz"
@@ -214,7 +215,31 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, me authz.Use
 	if _, err := s.q.GetUserByID(r.Context(), id); err != nil {
 		return err
 	}
-	if err := s.q.DeleteUser(r.Context(), id); err != nil {
+	// The user's personal lists: ?transfer_to=<user id> hands them over to that
+	// user, otherwise they are deleted with the user.
+	var to int64
+	if raw := r.URL.Query().Get("transfer_to"); raw != "" {
+		if to, err = strconv.ParseInt(raw, 10, 64); err != nil || to == id {
+			return errBadRequest("invalid_request")
+		}
+		if _, err := s.q.GetUserByID(r.Context(), to); err != nil {
+			return errBadRequest("invalid_request")
+		}
+	}
+	err = db.WithTx(r.Context(), s.db, func(q *sqlc.Queries) error {
+		if to != 0 {
+			if err := q.DeleteSharesOfOwnerWith(r.Context(), sqlc.DeleteSharesOfOwnerWithParams{ToUser: to, FromUser: &id}); err != nil {
+				return err
+			}
+			if err := q.TransferPersonalLists(r.Context(), sqlc.TransferPersonalListsParams{ToUser: &to, FromUser: &id}); err != nil {
+				return err
+			}
+		} else if err := q.DeletePersonalLists(r.Context(), &id); err != nil {
+			return err
+		}
+		return q.DeleteUser(r.Context(), id)
+	})
+	if err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

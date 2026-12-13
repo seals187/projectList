@@ -13,6 +13,7 @@
   import { t } from '$lib/i18n.svelte';
   import { migrateLocalFavorites } from '$lib/navMemory.svelte';
   import { applySavedView, isActivePageView, isActiveView, removeSavedView, renameSavedView, resetFilters, savedViews } from '$lib/overviewFilter.svelte';
+  import { myLists, openListCount } from '$lib/listsModel';
   import type { SidebarCustomer, SidebarProject } from '$lib/types';
   import FavoritesSection from './FavoritesSection.svelte';
   import EntityIcon from './EntityIcon.svelte';
@@ -74,7 +75,7 @@
   }
 
   // Sections (favorites, saved views) collapsible, remembered per browser
-  type SectionKey = 'favorites' | 'views';
+  type SectionKey = 'favorites' | 'views' | 'lists';
   let closedSections = $state<Partial<Record<SectionKey, boolean>>>(loadSections());
   function loadSections() {
     try {
@@ -112,10 +113,13 @@
   $effect(() => {
     if (!page.url.pathname.startsWith('/settings')) lastPage = page.url.pathname + page.url.search;
   });
+  // a personal list (no project) belongs to "Lists", a checklist of a project to "Customers"
+  const onPersonalList = $derived(!!active.checklistId && !lookup.checklists.has(active.checklistId));
   const nav = $derived([
     { href: '/', icon: 'home' as const, label: t('nav.overview'), on: path === '/' },
     { href: '/tasks', icon: 'tasks' as const, label: t('nav.myTasks'), on: path === '/tasks', badge: sidebar.myTasks },
-    { href: '/customers', icon: 'building2' as const, label: t('nav.customers'), on: /^\/(customers|projects|checklists)(\/|$)/.test(path) },
+    { href: '/lists', icon: 'listChecks' as const, label: t('nav.lists'), on: path.startsWith('/lists') || onPersonalList, badge: openListCount(sidebar.lists) },
+    { href: '/customers', icon: 'building2' as const, label: t('nav.customers'), on: /^\/(customers|projects|checklists)(\/|$)/.test(path) && !onPersonalList },
     { href: '/templates', icon: 'template' as const, label: t('nav.templates'), on: path.startsWith('/templates') },
     { href: '/archive', icon: 'archive' as const, label: t('nav.archive'), on: path.startsWith('/archive') },
     { href: '/reports', icon: 'chart' as const, label: t('nav.reports'), on: path.startsWith('/reports') }
@@ -124,6 +128,7 @@
   // same selection colors as view switchers and chips (app.css: sel-on / sel-off)
   const navCls = (on: boolean) => `flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 ${on ? 'sel-on' : 'sel-off font-medium'}`;
   const canCreate = $derived(canWrite() && sidebar.customers.length > 0);
+  const mine = $derived(myLists(sidebar.lists, session.user?.id ?? 0));
 </script>
 
 <nav class="flex h-full flex-col text-sm">
@@ -196,7 +201,26 @@
       </div>
     {/snippet}
 
-    <!-- Favorites: own order and folders (pref "fav_layout") -->
+    <!-- My lists: the user's own personal lists, most recently changed first -->
+    {#if mine.length}
+      {@render sectionHead('lists', t('nav.myLists'))}
+      {#if !closedSections.lists}
+        <ul class="space-y-px" data-testid="my-lists">
+          {#each mine as l (l.id)}
+            {@const on = page.url.searchParams.get('id') === String(l.id) || active.checklistId === l.id}
+            <li>
+              <a href="/lists?id={l.id}" class="{navCls(on)} font-normal!" title={l.title}>
+                <Icon name="listChecks" size={14} class="opacity-60" />
+                <span class="min-w-0 flex-1 truncate">{l.title}</span>
+                <span class="text-[11px] text-zinc-400 tabular-nums">{l.done}/{l.total}</span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/if}
+
+    <!-- Favorites: own order and folders (favorite groups in the DB) -->
     {#snippet favHead()}{@render sectionHead('favorites', t('nav.favorites'))}{/snippet}
     <FavoritesSection closed={!!closedSections.favorites} head={favHead} activePath={page.url.pathname} />
 

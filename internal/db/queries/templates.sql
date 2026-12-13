@@ -1,5 +1,5 @@
 -- name: ListTemplates :many
-SELECT t.id, t.name, t.description, t.category_id, t.kind,
+SELECT t.id, t.name, t.description, t.category_id, t.kind, t.display,
        CAST((SELECT COUNT(*) FROM template_items ti WHERE ti.template_id = t.id AND ti.kind = 'item') AS INTEGER) AS item_count,
        CAST((SELECT COUNT(*) FROM template_uses u WHERE u.template_id = t.id) AS INTEGER) AS used_count,
        CAST((SELECT COALESCE(MAX(u.used_at), '') FROM template_uses u WHERE u.template_id = t.id) AS TEXT) AS last_used
@@ -43,3 +43,7 @@ DELETE FROM template_items WHERE id = ?;
 
 -- name: SetTemplateItemPosition :execrows
 UPDATE template_items SET position = ? WHERE id = ? AND template_id = ?;
+
+-- name: SetTemplateDisplay :exec
+-- display of the checklists made from the template: 'simple' or 'detailed'
+UPDATE checklist_templates SET display = ? WHERE id = ?;

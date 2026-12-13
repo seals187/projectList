@@ -44,7 +44,7 @@ func Reorder(ctx context.Context, d *sql.DB, kind Siblings, parentID int64, ids 
 func setPosition(ctx context.Context, q *sqlc.Queries, kind Siblings, parentID, id, pos int64) (int64, error) {
 	switch kind {
 	case ChecklistsOfProject:
-		return q.SetChecklistPosition(ctx, sqlc.SetChecklistPositionParams{Position: pos, ID: id, ProjectID: parentID})
+		return q.SetChecklistPosition(ctx, sqlc.SetChecklistPositionParams{Position: pos, ID: id, ProjectID: &parentID})
 	case TablesOfProject:
 		return q.SetTablePosition(ctx, sqlc.SetTablePositionParams{Position: pos, ID: id, ProjectID: parentID})
 	case ItemsOfChecklist:

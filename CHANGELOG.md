@@ -8,6 +8,46 @@ Changes until the next release are collected under **Unreleased**.
 
 ## [Unreleased]
 
+### Added
+
+- **Simple lists**: a checklist can now be shown as a light list (badge "Simple") or as before as a detailed
+  checklist (badge "Detailed"). A list shows sections with their progress and entries with a checkbox, a note, a due
+  date and a person; done entries stay struck through in place. A section collapses when
+  its last entry is done; open it to see the done entries. Whether a section is open or closed is remembered per
+  user on every device. Add entries with
+  Enter, indent with Tab, start a section with "#". The type can be switched at any time; switching to the simple
+  list warns about blocks (text, code, …) it does not show, and keeps them
+- "+ Checklist" in a project opens a menu: simple list, detailed checklist or from a template
+- **Lists** page in the sidebar: your personal lists, lists shared with you and the checklists of projects assigned
+  to you, with search and the filters All / Personal / With project / Shared; the badge counts lists with open
+  entries. "My lists" in the sidebar shows your five most recently changed personal lists. A right click on a list
+  opens the same actions menu as its "…" button (share, link to a project, switch type, save as template, delete)
+- **Personal lists** without a project: every user (viewers too) can create them; only the owner and the people
+  they are shared with see them. The owner can share a list, link it to a project (everyone with access to the
+  customer then sees it) and remove the link again. Entries of personal lists appear in "My tasks" and in the search.
+  When sharing, the owner chooses per person "Read only" or "Read and edit" (default), whatever the person's role;
+  people with read-only access cannot change or check off anything and cannot be assigned entries
+- Templates have a type (simple or detailed); "Save as template" keeps it, and personal lists can be created from a
+  template
+- Deleting a user who owns personal lists shows how many (and how many are shared) and lets the admin delete them or
+  hand them over to another user
+
+### Changed
+
+- A checklist has one menu everywhere – its "…" button, a right click in "Lists" and in "My tasks": open, open
+  project, favorite, rename, share, link, switch type, save as template and delete (confirmed inside the menu),
+  each offered only when you may do it
+- Renaming a list, switching its type or assigning it now counts as a change: it moves up in "Lists"
+- Internal restructuring (no visible change): who may see, change, share, link or delete a checklist and who can be
+  assigned is decided in one place on the server and sent to the web app; checklist changes with side effects
+  (create, link, share, delete, check off) go through one module; progress and sections are computed by one model
+  for both displays; entries are written through one path
+
+### Fixed
+
+- Linking a list to a project or removing the link now unassigns people who can no longer see the list (shared
+  users without access to the customer after linking, project colleagues after unlinking)
+
 ## [0.2.3] – 2026-11-25
 
 ### Fixed

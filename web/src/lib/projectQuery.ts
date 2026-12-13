@@ -6,6 +6,7 @@
 // i18n): labels are passed in by the caller. Unit tested in projectQuery.test.ts.
 import type { OverviewExtra, ProjectStatus, SidebarChecklist, SidebarCustomer, SidebarProject, Task } from './types';
 import { daysUntil, toDay } from './dates';
+import { isComplete } from './sections';
 import { htmlToText } from './rich';
 
 // ---- Concepts ---------------------------------------------------------------------
@@ -28,10 +29,10 @@ export const progressRatio = (s: Steps) => (s.total ? s.done / s.total : -1);
 export const openItems = (s: Steps) => Math.max(0, s.total - s.done);
 
 /** A checklist still has work: no items yet or not everything checked. */
-export const checklistOpen = (cl: Pick<SidebarChecklist, 'done' | 'total'>) => cl.total === 0 || cl.done < cl.total;
+export const checklistOpen = (cl: Pick<SidebarChecklist, 'done' | 'total'>) => !isComplete(cl);
 
 /** A project is complete: status "done" or all its items checked. */
-export const projectComplete = (p: Pick<SidebarProject, 'status' | 'done' | 'total'>) => p.status === 'done' || (p.total > 0 && p.done === p.total);
+export const projectComplete = (p: Pick<SidebarProject, 'status' | 'done' | 'total'>) => p.status === 'done' || isComplete(p);
 
 /**
  * Project due date ("due" on the overview): the project's own due date while it
@@ -371,7 +372,7 @@ export function matchesChip(p: SidebarProject, chip: TaskChip, today: string): b
   if (chip === 'done') return projectComplete(p);
   if (p.status === 'done') return false;
   if (chip === 'today') return p.checklists.some((cl) => !!cl.next_due && cl.next_due <= today);
-  return p.total === 0 || p.done < p.total || p.checklists.some(checklistOpen);
+  return !isComplete(p) || p.checklists.some(checklistOpen);
 }
 
 export interface TaskGroup {

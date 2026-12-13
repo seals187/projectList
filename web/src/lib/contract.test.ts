@@ -22,6 +22,9 @@ assert<Equal<T.Kind, Api.Kind>>();
 assert<Equal<T.NoteColor, Api.NoteColor>>();
 assert<Equal<T.FavoriteKind, Api.FavoriteKind>>();
 assert<Equal<T.TemplateKind, Api.TemplateKind>>();
+assert<Equal<T.Display, Api.Display>>();
+assert<Equal<T.ShareAccess, Api.ShareAccess>>();
+assert<Equal<T.ChecklistRights, Api.ApiChecklistRights>>();
 
 // response shapes: every field the web app expects is sent by the API
 none<Unknown<T.AdminUser, Api.ApiUser>>();
@@ -31,6 +34,12 @@ none<Unknown<T.Tag, Api.ApiTag>>();
 none<Unknown<T.Item, Api.ApiItem>>();
 none<Unknown<T.TemplateItem, Api.ApiTemplateItem>>();
 none<Unknown<T.Checklist, Api.ApiChecklist>>();
+none<Unknown<T.ChecklistHead, Api.ApiChecklistHead>>();
+none<Unknown<T.ChecklistDetail, Api.ApiChecklistDetail>>();
+none<Unknown<T.Assignee, Api.ApiAssignee>>();
+none<Unknown<T.ListEntry, Api.ApiListEntry>>();
+none<Unknown<T.Share, Api.ApiShare>>();
+none<Unknown<T.ListsSummary, Api.ApiListsSummary>>();
 none<Unknown<T.ActivityEntry, Api.ApiActivityEntry>>();
 none<Unknown<T.Table, Api.ApiTable>>();
 

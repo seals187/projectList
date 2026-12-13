@@ -87,7 +87,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request, u authz.User
 	if err != nil {
 		return err
 	}
-	checklists, err := s.q.ListChecklistsByProject(r.Context(), id)
+	checklists, err := s.q.ListChecklistsByProject(r.Context(), &id)
 	if err != nil {
 		return err
 	}

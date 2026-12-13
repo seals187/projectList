@@ -9,11 +9,13 @@ import (
 	"testing"
 )
 
-// TestLifecycleIsTheOnlyWriter: project status/board place and the activity log
-// are written only by service (Lifecycle), so their side effects (activity
-// entry, automation event) cannot be skipped by a handler.
+// TestLifecycleIsTheOnlyWriter: project status/board place, the activity log
+// and the checklist changes with side effects (create, link, share, delete,
+// check off) are written only by service (Lifecycle), so their side effects
+// (activity entry, automation event, unassigning who lost access) cannot be
+// skipped by a handler.
 func TestLifecycleIsTheOnlyWriter(t *testing.T) {
-	banned := regexp.MustCompile(`\.(SetProjectBoardPlace|AddProjectActivity)\(`)
+	banned := regexp.MustCompile(`\bq\.(SetProjectBoardPlace|AddProjectActivity|CreateChecklist|CreatePersonalList|SetChecklistProject|AddChecklistShare|DeleteChecklistShares|DeleteChecklist|SetItemDone|UnassignChecklistUser|UnassignChecklistItself)\(`)
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

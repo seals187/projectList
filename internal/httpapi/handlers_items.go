@@ -2,8 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"time"
 
 	"github.com/seals187/projectList/internal/authz"
 	"github.com/seals187/projectList/internal/db/sqlc"
@@ -37,44 +37,13 @@ func (s *Server) validateAssignee(ctx context.Context, v validator, assigneeID, 
 }
 
 type itemReq struct {
-	Kind        Opt[string] `json:"kind"`
-	Title       Opt[string] `json:"title"`
-	Description Opt[string] `json:"description"`
-	NoteColor   Opt[string] `json:"note_color"`
-	BgColor     Opt[string] `json:"bg_color"`
-	Indent      Opt[int64]  `json:"indent"`
-	Lang        Opt[string] `json:"lang"`
-	AssigneeID  Opt[int64]  `json:"assignee_id"`
-	DueDate     Opt[string] `json:"due_date"`
-	Status      Opt[string] `json:"status"` // free text, entries only
+	blockReq
+	AssigneeID Opt[int64]  `json:"assignee_id"`
+	DueDate    Opt[string] `json:"due_date"`
+	Status     Opt[string] `json:"status"` // free text, entries only
 	// Position: insert before the entry at this position (0-based).
 	// If missing, it is appended at the end. Only on create.
 	Position Opt[int64] `json:"position"`
-}
-
-// apply copies the fields that are set onto b.
-func (req itemReq) apply(b *block) {
-	if req.Kind.Set {
-		b.Kind = req.Kind.V
-	}
-	if req.Title.Set {
-		b.Title = req.Title.V
-	}
-	if req.Description.Set {
-		b.Description = req.Description.V
-	}
-	if req.BgColor.Set {
-		b.BgColor = req.BgColor.V
-	}
-	if req.NoteColor.Set {
-		b.NoteColor = req.NoteColor.V
-	}
-	if req.Indent.Set {
-		b.Indent = req.Indent.V
-	}
-	if req.Lang.Set {
-		b.Lang = req.Lang.V
-	}
 }
 
 func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u authz.User) error {
@@ -82,7 +51,7 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u authz.User
 	if err != nil {
 		return err
 	}
-	cl, err := s.loadChecklist(r.Context(), u, checklistID)
+	cl, err := s.loadChecklistForEdit(r.Context(), u, checklistID)
 	if err != nil {
 		return err
 	}
@@ -103,7 +72,7 @@ func (s *Server) createItem(w http.ResponseWriter, r *http.Request, u authz.User
 	}
 	if p.Kind == kindItem {
 		if req.AssigneeID.Set && !req.AssigneeID.Null {
-			if err := s.validateAssignee(r.Context(), v, req.AssigneeID.V, cl.CustomerID); err != nil {
+			if err := s.validateChecklistAssignee(r.Context(), v, req.AssigneeID.V, cl); err != nil {
 				return err
 			}
 			p.AssigneeID = &req.AssigneeID.V
@@ -135,7 +104,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, u authz.User
 	if err != nil {
 		return err
 	}
-	it, err := s.loadItem(r.Context(), u, id)
+	_, cl, err := s.loadItemForEdit(r.Context(), u, id)
 	if err != nil {
 		return err
 	}
@@ -168,7 +137,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, u authz.User
 		if req.AssigneeID.Null {
 			p.AssigneeID = nil
 		} else {
-			if err := s.validateAssignee(r.Context(), v, req.AssigneeID.V, it.CustomerID); err != nil {
+			if err := s.validateChecklistAssignee(r.Context(), v, req.AssigneeID.V, cl); err != nil {
 				return err
 			}
 			p.AssigneeID = &req.AssigneeID.V
@@ -192,18 +161,16 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, u authz.User
 }
 
 // setItemDone sets the status idempotently (good for optimistic updates):
-// {"done": true} checks off and records who/when, {"done": false} unchecks.
+// {"done": true} checks off and records who/when, {"done": false} unchecks
+// (service.SetItemDone).
 func (s *Server) setItemDone(w http.ResponseWriter, r *http.Request, u authz.User) error {
 	id, err := pathID(r, "id")
 	if err != nil {
 		return err
 	}
-	it, err := s.loadItem(r.Context(), u, id)
+	it, _, err := s.loadItemForEdit(r.Context(), u, id)
 	if err != nil {
 		return err
-	}
-	if it.Kind != kindItem {
-		return errBadRequest("heading_not_checkable")
 	}
 	var req struct {
 		Done *bool `json:"done"`
@@ -214,38 +181,14 @@ func (s *Server) setItemDone(w http.ResponseWriter, r *http.Request, u authz.Use
 	if req.Done == nil {
 		return errBadRequest("invalid_request")
 	}
-	p := sqlc.SetItemDoneParams{ID: id}
-	if *req.Done {
-		if it.DoneAt != nil { // already done → overwrite nothing
-			return s.itemResponse(w, r, http.StatusOK, id)
-		}
-		now := time.Now().UTC()
-		p.DoneAt, p.DoneBy = &now, &u.ID
+	err = s.life.SetItemDone(r.Context(), actor(u), it, *req.Done)
+	if errors.Is(err, service.ErrHeadingNotCheckable) {
+		return errBadRequest("heading_not_checkable")
 	}
-	if err := s.q.SetItemDone(r.Context(), p); err != nil {
+	if err != nil {
 		return err
 	}
-	if *req.Done {
-		s.logItemDone(r.Context(), u, it.ChecklistID, id)
-	}
 	return s.itemResponse(w, r, http.StatusOK, id)
-}
-
-// logItemDone records a checked-off item and, if it was the last open one,
-// the completed checklist.
-func (s *Server) logItemDone(ctx context.Context, u authz.User, checklistID, itemID int64) {
-	cl, err := s.q.GetChecklistWithCustomer(ctx, checklistID)
-	if err != nil {
-		return
-	}
-	title, err := s.q.ItemTitle(ctx, itemID)
-	if err != nil {
-		return
-	}
-	s.logActivity(ctx, cl.ProjectID, u.ID, actItemDone, cl.Title, title)
-	if prog, err := s.q.ChecklistProgress(ctx, checklistID); err == nil && prog.Total > 0 && prog.Done == prog.Total {
-		s.logActivity(ctx, cl.ProjectID, u.ID, actChecklistDone, cl.Title, "")
-	}
 }
 
 func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request, u authz.User) error {
@@ -253,7 +196,7 @@ func (s *Server) deleteItem(w http.ResponseWriter, r *http.Request, u authz.User
 	if err != nil {
 		return err
 	}
-	if _, err := s.loadItem(r.Context(), u, id); err != nil {
+	if _, _, err := s.loadItemForEdit(r.Context(), u, id); err != nil {
 		return err
 	}
 	if err := s.q.DeleteItem(r.Context(), id); err != nil {
@@ -268,7 +211,7 @@ func (s *Server) orderItems(w http.ResponseWriter, r *http.Request, u authz.User
 	if err != nil {
 		return err
 	}
-	if _, err := s.loadChecklist(r.Context(), u, checklistID); err != nil {
+	if _, err := s.loadChecklistForEdit(r.Context(), u, checklistID); err != nil {
 		return err
 	}
 	var req orderReq

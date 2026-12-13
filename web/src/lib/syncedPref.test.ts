@@ -75,10 +75,10 @@ describe('syncedPref', () => {
   });
 
   it('starts with the parsed default and takes over the server value', () => {
-    const p = syncedPref('colors', { parse: ids, transport: fakeServer().transport, timers: fakeTimers().timers });
+    const p = syncedPref('card_colors', { parse: ids, transport: fakeServer().transport, timers: fakeTimers().timers });
     expect(p.value).toEqual([]);
     expect(p.synced).toBe(false);
-    syncPrefs({ prefs: { colors: [1, 'x', 2] } });
+    syncPrefs({ prefs: { card_colors: [1, 'x', 2] } });
     expect(p.value).toEqual([1, 2]);
     expect(p.synced).toBe(true);
   });
@@ -112,17 +112,17 @@ describe('syncedPref', () => {
   it('does not overwrite a pending change with a server payload (waiting or in flight)', async () => {
     const srv = fakeServer();
     const clock = fakeTimers();
-    const p = syncedPref('k', { parse: ids, transport: srv.transport, timers: clock.timers });
+    const p = syncedPref('views_layout', { parse: ids, transport: srv.transport, timers: clock.timers });
     p.set([1]);
-    syncPrefs({ prefs: { k: [9] } });
+    syncPrefs({ prefs: { views_layout: [9] } });
     expect(p.value).toEqual([1]);
     srv.holdNext();
     await clock.advance(400);
-    syncPrefs({ prefs: { k: [9] } });
+    syncPrefs({ prefs: { views_layout: [9] } });
     expect(p.value).toEqual([1]); // still saving
     srv.release();
     await flush();
-    syncPrefs({ prefs: { k: [9] } });
+    syncPrefs({ prefs: { views_layout: [9] } });
     expect(p.value).toEqual([9]); // saved: server wins again
   });
 
@@ -142,7 +142,7 @@ describe('syncedPref', () => {
   it('no rollback when a newer change is already waiting', async () => {
     const srv = fakeServer();
     const clock = fakeTimers();
-    const p = syncedPref('k', { parse: ids, debounce: 100, rollback: true, transport: srv.transport, timers: clock.timers });
+    const p = syncedPref('views_layout', { parse: ids, debounce: 100, rollback: true, transport: srv.transport, timers: clock.timers });
     p.set([1]);
     await clock.advance(100); // [1] saved = confirmed
     srv.holdNext();
@@ -187,23 +187,23 @@ describe('syncedPref', () => {
     p.set([1]);
     expect(changed).toEqual([[1]]);
     expect(synced).toEqual([]);
-    const q = syncedPref('ui2', { parse: ids, onSync: (v) => synced.push([...v]) });
-    syncPrefs({ prefs: { ui2: [5] } });
+    const q = syncedPref('display', { parse: ids, onSync: (v) => synced.push([...v]) });
+    syncPrefs({ prefs: { display: [5] } });
     expect(synced).toEqual([[5]]); // p is pending and skipped
     expect(q.value).toEqual([5]);
   });
 
   it('a pref created after the payload arrived takes it over at once', () => {
-    syncPrefs({ prefs: { late: [7] } });
-    const p = syncedPref('late', { parse: ids, transport: fakeServer().transport, timers: fakeTimers().timers });
+    syncPrefs({ prefs: { list_sections: [7] } });
+    const p = syncedPref('list_sections', { parse: ids, transport: fakeServer().transport, timers: fakeTimers().timers });
     expect(p.value).toEqual([7]);
     expect(p.synced).toBe(true);
   });
 
   it('every registered pref syncs from one payload', () => {
-    const a = syncedPref('a', { parse: ids });
-    const b = syncedPref('b', { parse: ids });
-    syncPrefs({ prefs: { a: [1], b: [2] } });
+    const a = syncedPref('overview', { parse: ids });
+    const b = syncedPref('saved_views', { parse: ids });
+    syncPrefs({ prefs: { overview: [1], saved_views: [2] } });
     expect([a.value, b.value]).toEqual([[1], [2]]);
   });
 });

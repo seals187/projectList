@@ -11,7 +11,7 @@
   import { untrack } from 'svelte';
   import { fmtDate, t, todayISO } from '$lib/i18n.svelte';
   import { reorder, sortable } from '$lib/sortable';
-  import type { ActivityEntry, Checklist, ChecklistSummary, Project, ProjectDetail, ProjectStatus, Table } from '$lib/types';
+  import type { ActivityEntry, Checklist, ChecklistSummary, Display, Project, ProjectDetail, ProjectStatus, Table } from '$lib/types';
   import { relativeTime } from '$lib/activity';
   import { sheetsText } from '$lib/templateText';
   import { readXlsx, titleFromFile } from '$lib/xlsxImport';
@@ -35,6 +35,7 @@
   import { pageBg } from '$lib/pageBg.svelte';
   import BackgroundPicker from '$lib/components/BackgroundPicker.svelte';
   import Icon from '$lib/components/Icon.svelte';
+  import { isComplete } from '$lib/sections';
 
   type Tab = 'checklists' | 'tables' | 'activity' | 'files' | 'notes';
   const TABS: Tab[] = ['checklists', 'tables', 'activity', 'files', 'notes'];
@@ -42,6 +43,9 @@
   let data = $state<ProjectDetail | null>(null);
   let notFound = $state(false);
   let mode = $state<'none' | 'blank' | 'template'>('none');
+  let newDisplay = $state<Display>('simple');
+  // the "+ Checklist" menu: simple list, detailed checklist or from a template
+  let addMenu = $state<{ x: number; y: number } | null>(null);
   let newTitle = $state('');
   let tab = $state<Tab>('checklists');
   let activity = $state<ActivityEntry[] | null>(null);
@@ -134,14 +138,14 @@
   // ---- Checklists --------------------------------------------------------------------
   function summary(c: Checklist): ChecklistSummary {
     const due = c.items.reduce((m, i) => (i.kind === 'item' && i.due_date && i.due_date > m ? i.due_date : m), '');
-    return { id: c.id, project_id: c.project_id, title: c.title, template_id: c.template_id, position: c.position, total: c.total, done: c.done, due_date: due, assignee_id: c.assignee_id, assignee_name: c.assignee_name ?? '' };
+    return { id: c.id, project_id: id, title: c.title, template_id: c.template_id, position: c.position, display: c.display, total: c.total, done: c.done, due_date: due, assignee_id: c.assignee_id, assignee_name: c.assignee_name ?? '' };
   }
 
   async function addChecklist(e: SubmitEvent) {
     e.preventDefault();
     if (!data || !newTitle.trim()) return;
     try {
-      const c = await workspace.createChecklist(id, newTitle);
+      const c = await workspace.createChecklist(id, newTitle, newDisplay);
       goto(`/checklists/${c.id}`);
     } catch (err) {
       toast(errorText(err));
@@ -155,9 +159,19 @@
     goto(`/checklists/${c.id}`);
   }
 
-  function newChecklist() {
+  function newChecklist(e: MouseEvent) {
     setTab('checklists');
-    mode = 'blank';
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    addMenu = addMenu ? null : { x: r.left, y: r.bottom + 6 };
+  }
+
+  function pick(next: 'simple' | 'detailed' | 'template') {
+    addMenu = null;
+    if (next === 'template') mode = 'template';
+    else {
+      newDisplay = next;
+      mode = 'blank';
+    }
   }
 
   async function sortChecklists(ids: number[]) {
@@ -367,7 +381,7 @@
           {#if tab === 'tables'}
             <button type="button" class="btn-primary" onclick={() => (tableMode = 'blank')}><Icon name="plus" size={15} /> {t('entity.table')}</button>
           {:else}
-            <button type="button" class="btn-primary" onclick={newChecklist}><Icon name="plus" size={15} /> {t('project.checklistShort')}</button>
+            <button type="button" class="btn-primary" onclick={newChecklist}><Icon name="plus" size={15} /> {t('project.checklistShort')}<Icon name="chevronDown" size={13} class="opacity-70" /></button>
           {/if}
         </div>
       {/if}
@@ -397,7 +411,7 @@
         <div class="surface overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
           <ul use:sortable={{ onsort: sortChecklists, disabled: !editable }} class="divide-y divide-zinc-100 dark:divide-zinc-800">
             {#each d.checklists as cl (cl.id)}
-              {@const complete = cl.total > 0 && cl.done === cl.total}
+              {@const complete = isComplete(cl)}
               <li data-id={cl.id} class="group relative flex items-center bg-white dark:bg-zinc-900 [&.dragging]:shadow-lg">
                 {#if editable}
                   <button type="button" data-handle class="cursor-grab touch-none py-3 pr-1 pl-2.5 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100" aria-label={t('checklist.drag')}>
@@ -406,7 +420,8 @@
                 {/if}
                 <a href="/checklists/{cl.id}" class="flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 {editable ? 'pl-1' : 'pl-4'} hover:bg-zinc-50 dark:hover:bg-zinc-900/60">
                   <EntityIcon type="checklist" size="sm" />
-                  <span class="min-w-0 flex-1 truncate font-medium">{cl.title}</span>
+                  <span class="min-w-0 truncate font-medium">{cl.title}</span>
+                  <span class="mr-auto shrink-0 rounded px-1.5 py-px text-[11px] font-medium {cl.display === 'simple' ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300' : 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300'}">{cl.display === 'simple' ? t('lists.badgeSimple') : t('lists.badgeDetailed')}</span>
                   {#if cl.due_date && !complete}
                     <span class="hidden text-xs tabular-nums sm:inline {cl.due_date < today ? 'text-red-600' : 'text-zinc-400'}">{t('checklist.due', { date: fmtDate(cl.due_date) })}</span>
                   {/if}
@@ -459,11 +474,26 @@
                 <TemplatePicker projectId={id} oncreated={created} oncancel={() => (mode = 'none')} />
               {:else}
                 <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" class="btn-primary py-1.5!" onclick={() => (mode = 'blank')} data-testid="add-checklist"><Icon name="plus" size={15} />{t('project.checklistShort')}</button>
-                  <button type="button" class="btn-outline py-1.5!" onclick={() => (mode = 'template')}><Icon name="template" size={15} />{t('project.fromTemplateBtn')}</button>
+                  <button type="button" class="btn-primary py-1.5!" onclick={newChecklist} data-testid="add-checklist"><Icon name="plus" size={15} />{t('project.checklistShort')}<Icon name="chevronDown" size={13} class="opacity-70" /></button>
                 </div>
               {/if}
             </div>
+          {/if}
+          {#if addMenu}
+            <ContextMenu x={addMenu.x} y={addMenu.y} label={t('project.checklistShort')} onclose={() => (addMenu = null)}>
+              <div class="w-80 p-1">
+                {#each [{ key: 'simple', icon: 'listChecks', cls: 'bg-violet-100 text-violet-600 dark:bg-violet-950 dark:text-violet-300', title: t('lists.simple'), desc: t('lists.simpleDesc') }, { key: 'detailed', icon: 'rows', cls: 'bg-teal-100 text-teal-600 dark:bg-teal-950 dark:text-teal-300', title: t('lists.detailed'), desc: t('lists.detailedDesc') }, { key: 'template', icon: 'template', cls: 'bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-300', title: t('lists.fromTemplate'), desc: t('lists.templateDesc') }] as const as o (o.key)}
+                  <button type="button" role="menuitem" class="flex w-full items-start gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onclick={() => pick(o.key)} data-testid="add-{o.key}">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-lg {o.cls}"><Icon name={o.icon} size={16} /></span>
+                    <span class="min-w-0">
+                      <span class="block text-[14px] font-semibold">{o.title}</span>
+                      <span class="block text-[12px] leading-snug text-zinc-500 dark:text-zinc-400">{o.desc}</span>
+                    </span>
+                  </button>
+                {/each}
+                <p class="mt-1 border-t border-zinc-100 px-2.5 pt-2 pb-1 text-[12px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">{t('lists.typeTip')}</p>
+              </div>
+            </ContextMenu>
           {/if}
         </div>
       {:else if tab === 'tables'}

@@ -22,7 +22,13 @@ export type FavoriteKind = (typeof FAVORITE_KIND_VALUES)[number];
 export const TEMPLATE_KIND_VALUES = ['checklist', 'table'] as const;
 export type TemplateKind = (typeof TEMPLATE_KIND_VALUES)[number];
 
-export const CLIENT_PREF_KEY_VALUES = ['overview', 'saved_views', 'background', 'display', 'ui', 'views_layout', 'card_colors'] as const;
+export const DISPLAY_VALUES = ['simple', 'detailed'] as const;
+export type Display = (typeof DISPLAY_VALUES)[number];
+
+export const SHARE_ACCESS_VALUES = ['view', 'edit'] as const;
+export type ShareAccess = (typeof SHARE_ACCESS_VALUES)[number];
+
+export const CLIENT_PREF_KEY_VALUES = ['overview', 'saved_views', 'background', 'display', 'ui', 'views_layout', 'card_colors', 'list_sections'] as const;
 export type ClientPrefKey = (typeof CLIENT_PREF_KEY_VALUES)[number];
 
 export const ACTIVITY_KIND_VALUES = ['project_created', 'renamed', 'status', 'dates', 'owner', 'tags', 'redmine', 'checklist_created', 'checklist_completed', 'checklist_deleted', 'item_done', 'file_added', 'file_deleted', 'table_created', 'table_deleted'] as const;
@@ -102,15 +108,92 @@ export interface ApiItem {
 
 export interface ApiChecklist {
   id: number;
-  project_id: number;
+  project_id: number | null;
+  owner_id: number | null;
   title: string;
+  display: string;
   template_id: number | null;
   position: number;
   assignee_id: number | null;
   assignee_name: string | null;
+  updated_at: string;
   total: number;
   done: number;
   items: ApiItem[];
+}
+
+export interface ApiChecklistRights {
+  edit: boolean;
+  share: boolean;
+  link: boolean;
+  delete: boolean;
+  template: boolean;
+}
+
+export interface ApiAssignee {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface ApiChecklistHead {
+  id: number;
+  project_id: number | null;
+  owner_id: number | null;
+  title: string;
+  display: string;
+  template_id: number | null;
+  position: number;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  updated_at: string;
+}
+
+export interface ApiChecklistDetail {
+  checklist: ApiChecklist;
+  project: {
+  id: number;
+  name: string;
+  status: string;
+} | null;
+  customer: {
+  id: number;
+  name: string;
+} | null;
+  assignees: ApiAssignee[];
+  owner: {
+  id: number;
+  name: string;
+} | null;
+  shares: ApiShare[];
+  can: ApiChecklistRights;
+}
+
+export interface ApiListEntry {
+  id: number;
+  title: string;
+  display: string;
+  project_id: number | null;
+  project_name: string;
+  customer_id: number;
+  owner_id: number | null;
+  owner_name: string;
+  shared: boolean;
+  can: ApiChecklistRights;
+  updated_at: string;
+  total: number;
+  done: number;
+}
+
+export interface ApiShare {
+  id: number;
+  name: string;
+  access: string;
+}
+
+export interface ApiListsSummary {
+  total: number;
+  shared: number;
 }
 
 export interface ApiTable {

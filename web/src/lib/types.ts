@@ -1,6 +1,6 @@
 // Enums of the HTTP contract, generated from Go (api.gen.ts).
-export type { Role, ProjectStatus, Kind, NoteColor, FavoriteKind, TemplateKind } from './api.gen';
-import type { Role, ProjectStatus, Kind, NoteColor, FavoriteKind, TemplateKind } from './api.gen';
+export type { Role, ProjectStatus, Kind, NoteColor, FavoriteKind, TemplateKind, Display, ShareAccess } from './api.gen';
+import type { Role, ProjectStatus, Kind, NoteColor, FavoriteKind, TemplateKind, Display, ShareAccess } from './api.gen';
 // '' = same as section, 'none' = explicitly none, otherwise values from $lib/palette (e.g. "yellow-strong")
 export type BgColor = string;
 
@@ -104,14 +104,17 @@ export interface TemplateItem extends Row {
 
 export interface Checklist {
   id: number;
-  project_id: number;
+  project_id: number | null; // null = personal list of owner_id
+  owner_id: number | null; // personal lists (also once linked to a project)
   title: string;
+  display: Display; // 'simple' (a list) or 'detailed' (block editor)
   template_id: number | null;
   position: number;
   total: number;
   done: number;
   assignee_id: number | null;
   assignee_name: string | null;
+  updated_at: string; // RFC 3339, last change of the checklist or an entry
   items: Item[];
 }
 
@@ -119,6 +122,7 @@ export interface ChecklistSummary {
   id: number;
   project_id: number;
   title: string;
+  display: Display;
   template_id: number | null;
   position: number;
   total: number;
@@ -134,11 +138,79 @@ export interface Assignee {
   email: string;
 }
 
+/** GET /api/checklists/{id}. project/customer null: a personal list. */
 export interface ChecklistDetail {
   checklist: Checklist;
-  project: { id: number; name: string; status: ProjectStatus };
-  customer: { id: number; name: string };
-  assignees: Assignee[];
+  project: { id: number; name: string; status: ProjectStatus } | null;
+  customer: { id: number; name: string } | null;
+  assignees: Assignee[]; // project: users with access to the customer; personal: owner + shared users
+  owner: { id: number; name: string } | null;
+  shares: Share[]; // users a personal list is shared with
+  can: ChecklistRights;
+}
+
+/** What the user may do with a checklist; decided by the server (rightsOf in scope.go), never re-derived here. */
+export interface ChecklistRights {
+  edit: boolean; // entries, title, display, assignees
+  share: boolean; // choose who a personal list is shared with
+  link: boolean; // link to a project / unlink
+  delete: boolean;
+  template: boolean; // save as template
+}
+
+/** What the checklist menu (ChecklistMenu) needs of a checklist; built by listsModel.menuTarget from what a page has. */
+export interface ChecklistMenuTarget {
+  id: number;
+  title: string;
+  display: Display;
+  project: { id: number; name: string } | null; // null = personal list
+  can: ChecklistRights;
+  total: number;
+  done: number;
+}
+
+/** A checklist without its entries: the answer of changes to it (rename, display, link, assignee). */
+export interface ChecklistHead {
+  id: number;
+  project_id: number | null;
+  owner_id: number | null;
+  title: string;
+  display: Display;
+  template_id: number | null;
+  position: number;
+  assignee_id: number | null;
+  assignee_name: string | null;
+  updated_at: string;
+}
+
+/** A user a personal list is shared with, and their access (see GLOSSARY.md "Access"). */
+export interface Share {
+  id: number;
+  name: string;
+  access: ShareAccess;
+}
+
+/** One list of the "Lists" page (sidebar data). project_id null: a personal list. */
+export interface ListEntry {
+  id: number;
+  title: string;
+  display: Display;
+  project_id: number | null;
+  project_name: string;
+  customer_id: number; // 0 = personal
+  owner_id: number | null;
+  owner_name: string;
+  shared: boolean; // a personal list shared with at least one user
+  can: ChecklistRights;
+  updated_at: string;
+  total: number;
+  done: number;
+}
+
+/** Personal lists of a user before deleting the user (admin). */
+export interface ListsSummary {
+  total: number;
+  shared: number;
 }
 
 export interface ProjectDetail {
@@ -167,6 +239,7 @@ export interface Template {
   description: string;
   category_id?: number | null;
   kind?: TemplateKind; // missing = checklist
+  display?: Display; // checklist templates: display of the checklists made from it
   sheet_data?: string; // table templates: the workbook (JSON, see $lib/sheetData)
 }
 
@@ -247,6 +320,8 @@ export interface SidebarChecklist {
   total: number;
   done: number;
   next_due: string; // next due date of open items, "" = none
+  display: Display;
+  can: ChecklistRights;
 }
 
 export interface SidebarProject {
@@ -296,6 +371,7 @@ export interface SidebarData {
   status_wip?: Partial<Record<ProjectStatus, number>>;
   prefs?: Record<string, unknown>; // synced personal settings (see syncedPref.svelte.ts)
   board_hidden: number[]; // customers hidden in the overview (pref "board_hidden")
+  lists: ListEntry[]; // the user's lists (page "Lists"), newest change first
 }
 
 export interface Task {
@@ -307,7 +383,7 @@ export interface Task {
   done_at: string | null;
   checklist_id: number;
   checklist_title: string;
-  project_id: number;
+  project_id: number; // 0 = entry of a personal list (no project / customer)
   project_name: string;
   customer_id: number;
   customer_name: string;

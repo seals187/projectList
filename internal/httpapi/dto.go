@@ -85,21 +85,28 @@ func toItemDTO(r sqlc.ListItemsByChecklistRow) itemDTO {
 }
 
 // checklistDTO is a checklist incl. its entries.
+// ProjectID null: a personal list of OwnerID.
 type checklistDTO struct {
 	ID           int64     `json:"id"`
-	ProjectID    int64     `json:"project_id"`
+	ProjectID    *int64    `json:"project_id"`
+	OwnerID      *int64    `json:"owner_id"`
 	Title        string    `json:"title"`
+	Display      string    `json:"display"`
 	TemplateID   *int64    `json:"template_id"`
 	Position     int64     `json:"position"`
 	AssigneeID   *int64    `json:"assignee_id"`
 	AssigneeName *string   `json:"assignee_name"`
+	UpdatedAt    string    `json:"updated_at"`
 	Total        int       `json:"total"`
 	Done         int       `json:"done"`
 	Items        []itemDTO `json:"items"`
 }
 
 func toChecklistDTO(c sqlc.Checklist, items []itemDTO) checklistDTO {
-	d := checklistDTO{ID: c.ID, ProjectID: c.ProjectID, Title: c.Title, TemplateID: c.TemplateID, Position: c.Position, AssigneeID: c.AssigneeID, Items: items}
+	d := checklistDTO{
+		ID: c.ID, ProjectID: c.ProjectID, OwnerID: c.OwnerID, Title: c.Title, Display: c.Display, TemplateID: c.TemplateID,
+		Position: c.Position, AssigneeID: c.AssigneeID, UpdatedAt: c.UpdatedAt, Items: items,
+	}
 	if d.Items == nil {
 		d.Items = []itemDTO{}
 	}

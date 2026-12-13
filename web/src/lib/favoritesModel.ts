@@ -3,7 +3,7 @@
 // drag & drop (favLayout), back to the order the API stores, and the display
 // data of each favorite (name, link, context line).
 import type { FavLayout } from './favLayout';
-import type { Favorite, FavoriteGroup, FavoriteKind, SidebarCustomer, TemplateSummary } from './types';
+import type { Favorite, FavoriteGroup, FavoriteKind, ListEntry, SidebarCustomer, TemplateSummary } from './types';
 
 export const favKey = (f: { kind: FavoriteKind; id: number }) => `${f.kind}:${f.id}`;
 export const groupKey = (id: number) => `g${id}`;
@@ -68,7 +68,8 @@ export function resolveFavorites(
   favorites: readonly Favorite[],
   customers: readonly SidebarCustomer[],
   templates: readonly TemplateSummary[] | null,
-  tr: { nProjects: (n: number) => string; nItems: (n: number) => string }
+  ownLists: readonly ListEntry[],
+  tr: { nProjects: (n: number) => string; nItems: (n: number) => string; personal: string }
 ): Map<string, FavDisplay> {
   const cust = new Map(customers.map((c) => [c.id, c]));
   const proj = new Map<number, { name: string; customer: string }>();
@@ -91,7 +92,9 @@ export function resolveFavorites(
       if (p) out.set(key, { ...base, href: `/projects/${f.id}`, name: p.name, context: p.customer });
     } else if (f.kind === 'checklist') {
       const l = lists.get(f.id);
+      const own = l ? undefined : ownLists.find((x) => x.id === f.id && !x.project_id);
       if (l) out.set(key, { ...base, href: `/checklists/${f.id}`, name: l.title, context: l.project });
+      else if (own) out.set(key, { ...base, href: `/lists?id=${f.id}`, name: own.title, context: tr.personal });
     } else {
       const x = tpl.get(f.id);
       if (x) out.set(key, { ...base, href: `/templates/${f.id}`, name: x.name, context: tr.nItems(x.item_count) });

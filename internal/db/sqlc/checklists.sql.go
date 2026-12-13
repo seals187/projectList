@@ -11,6 +11,22 @@ import (
 	"time"
 )
 
+const addChecklistShare = `-- name: AddChecklistShare :exec
+INSERT INTO checklist_shares (checklist_id, user_id, access) VALUES (?, ?, ?)
+ON CONFLICT (checklist_id, user_id) DO UPDATE SET access = excluded.access
+`
+
+type AddChecklistShareParams struct {
+	ChecklistID int64  `json:"checklist_id"`
+	UserID      int64  `json:"user_id"`
+	Access      string `json:"access"`
+}
+
+func (q *Queries) AddChecklistShare(ctx context.Context, arg AddChecklistShareParams) error {
+	_, err := q.db.ExecContext(ctx, addChecklistShare, arg.ChecklistID, arg.UserID, arg.Access)
+	return err
+}
+
 const assignChecklistsToOwner = `-- name: AssignChecklistsToOwner :exec
 UPDATE checklists SET assignee_id = ?1
 WHERE project_id = ?2 AND (assignee_id IS NULL OR assignee_id = ?3)
@@ -18,7 +34,7 @@ WHERE project_id = ?2 AND (assignee_id IS NULL OR assignee_id = ?3)
 
 type AssignChecklistsToOwnerParams struct {
 	NewOwner  *int64 `json:"new_owner"`
-	ProjectID int64  `json:"project_id"`
+	ProjectID *int64 `json:"project_id"`
 	OldOwner  *int64 `json:"old_owner"`
 }
 
@@ -28,18 +44,39 @@ func (q *Queries) AssignChecklistsToOwner(ctx context.Context, arg AssignCheckli
 	return err
 }
 
+const countPersonalLists = `-- name: CountPersonalLists :one
+SELECT CAST(COUNT(*) AS INTEGER) AS total,
+       CAST(COALESCE(SUM(EXISTS (SELECT 1 FROM checklist_shares s WHERE s.checklist_id = c.id)), 0) AS INTEGER) AS shared
+FROM checklists c WHERE c.owner_id = ? AND c.project_id IS NULL
+`
+
+type CountPersonalListsRow struct {
+	Total  int64 `json:"total"`
+	Shared int64 `json:"shared"`
+}
+
+// Personal lists of a user (for the warning when the user is deleted).
+func (q *Queries) CountPersonalLists(ctx context.Context, ownerID *int64) (CountPersonalListsRow, error) {
+	row := q.db.QueryRowContext(ctx, countPersonalLists, ownerID)
+	var i CountPersonalListsRow
+	err := row.Scan(&i.Total, &i.Shared)
+	return i, err
+}
+
 const createChecklist = `-- name: CreateChecklist :one
-INSERT INTO checklists (project_id, title, template_id, position, assignee_id, created_at)
+INSERT INTO checklists (project_id, title, template_id, position, assignee_id, display, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4,
-        (SELECT p.owner_id FROM projects p WHERE p.id = ?1), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-RETURNING id, project_id, title, template_id, position, assignee_id, created_at
+        (SELECT p.owner_id FROM projects p WHERE p.id = ?1), ?5,
+        strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+RETURNING id, project_id, title, template_id, position, assignee_id, created_at, owner_id, display, updated_at
 `
 
 type CreateChecklistParams struct {
-	ProjectID  int64  `json:"project_id"`
+	ProjectID  *int64 `json:"project_id"`
 	Title      string `json:"title"`
 	TemplateID *int64 `json:"template_id"`
 	Position   int64  `json:"position"`
+	Display    string `json:"display"`
 }
 
 // new checklists belong to the person responsible for the project (if any)
@@ -49,6 +86,7 @@ func (q *Queries) CreateChecklist(ctx context.Context, arg CreateChecklistParams
 		arg.Title,
 		arg.TemplateID,
 		arg.Position,
+		arg.Display,
 	)
 	var i Checklist
 	err := row.Scan(
@@ -59,6 +97,46 @@ func (q *Queries) CreateChecklist(ctx context.Context, arg CreateChecklistParams
 		&i.Position,
 		&i.AssigneeID,
 		&i.CreatedAt,
+		&i.OwnerID,
+		&i.Display,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createPersonalList = `-- name: CreatePersonalList :one
+INSERT INTO checklists (owner_id, title, template_id, display, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4,
+        strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+RETURNING id, project_id, title, template_id, position, assignee_id, created_at, owner_id, display, updated_at
+`
+
+type CreatePersonalListParams struct {
+	OwnerID    *int64 `json:"owner_id"`
+	Title      string `json:"title"`
+	TemplateID *int64 `json:"template_id"`
+	Display    string `json:"display"`
+}
+
+func (q *Queries) CreatePersonalList(ctx context.Context, arg CreatePersonalListParams) (Checklist, error) {
+	row := q.db.QueryRowContext(ctx, createPersonalList,
+		arg.OwnerID,
+		arg.Title,
+		arg.TemplateID,
+		arg.Display,
+	)
+	var i Checklist
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Title,
+		&i.TemplateID,
+		&i.Position,
+		&i.AssigneeID,
+		&i.CreatedAt,
+		&i.OwnerID,
+		&i.Display,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -72,26 +150,109 @@ func (q *Queries) DeleteChecklist(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteChecklistShares = `-- name: DeleteChecklistShares :exec
+DELETE FROM checklist_shares WHERE checklist_id = ?
+`
+
+func (q *Queries) DeleteChecklistShares(ctx context.Context, checklistID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteChecklistShares, checklistID)
+	return err
+}
+
+const deletePersonalLists = `-- name: DeletePersonalLists :exec
+DELETE FROM checklists WHERE owner_id = ? AND project_id IS NULL
+`
+
+func (q *Queries) DeletePersonalLists(ctx context.Context, ownerID *int64) error {
+	_, err := q.db.ExecContext(ctx, deletePersonalLists, ownerID)
+	return err
+}
+
+const deleteSharesOfOwnerWith = `-- name: DeleteSharesOfOwnerWith :exec
+DELETE FROM checklist_shares
+WHERE user_id = ?1
+  AND checklist_id IN (SELECT c.id FROM checklists c WHERE c.owner_id = ?2 AND c.project_id IS NULL)
+`
+
+type DeleteSharesOfOwnerWithParams struct {
+	ToUser   int64  `json:"to_user"`
+	FromUser *int64 `json:"from_user"`
+}
+
+func (q *Queries) DeleteSharesOfOwnerWith(ctx context.Context, arg DeleteSharesOfOwnerWithParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSharesOfOwnerWith, arg.ToUser, arg.FromUser)
+	return err
+}
+
+const getChecklist = `-- name: GetChecklist :one
+SELECT id, project_id, title, template_id, position, assignee_id, created_at, owner_id, display, updated_at FROM checklists WHERE id = ?
+`
+
+func (q *Queries) GetChecklist(ctx context.Context, id int64) (Checklist, error) {
+	row := q.db.QueryRowContext(ctx, getChecklist, id)
+	var i Checklist
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Title,
+		&i.TemplateID,
+		&i.Position,
+		&i.AssigneeID,
+		&i.CreatedAt,
+		&i.OwnerID,
+		&i.Display,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getChecklistMembership = `-- name: GetChecklistMembership :one
+SELECT CAST(COALESCE((SELECT m.access FROM checklist_members m
+                      WHERE m.checklist_id = ?1 AND m.user_id = ?2
+                      ORDER BY m.access = 'own' DESC LIMIT 1), '') AS TEXT) AS access
+`
+
+type GetChecklistMembershipParams struct {
+	ChecklistID int64         `json:"checklist_id"`
+	UserID      sql.NullInt64 `json:"user_id"`
+}
+
+// The membership of a user in a list: 'own', 'edit', 'view' or ” (none).
+func (q *Queries) GetChecklistMembership(ctx context.Context, arg GetChecklistMembershipParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getChecklistMembership, arg.ChecklistID, arg.UserID)
+	var access string
+	err := row.Scan(&access)
+	return access, err
+}
+
 const getChecklistWithCustomer = `-- name: GetChecklistWithCustomer :one
-SELECT c.id, c.project_id, c.title, c.template_id, c.position, c.assignee_id,
-       CAST(COALESCE(a.name, '') AS TEXT) AS assignee_name, p.customer_id
+SELECT c.id, c.project_id, c.title, c.template_id, c.position, c.assignee_id, c.owner_id, c.display, c.updated_at,
+       CAST(COALESCE(a.name, '') AS TEXT) AS assignee_name,
+       CAST(COALESCE(o.name, '') AS TEXT) AS owner_name,
+       CAST(COALESCE(p.customer_id, 0) AS INTEGER) AS customer_id
 FROM checklists c
-JOIN projects p ON p.id = c.project_id
+LEFT JOIN projects p ON p.id = c.project_id
 LEFT JOIN users a ON a.id = c.assignee_id
+LEFT JOIN users o ON o.id = c.owner_id
 WHERE c.id = ?
 `
 
 type GetChecklistWithCustomerRow struct {
 	ID           int64  `json:"id"`
-	ProjectID    int64  `json:"project_id"`
+	ProjectID    *int64 `json:"project_id"`
 	Title        string `json:"title"`
 	TemplateID   *int64 `json:"template_id"`
 	Position     int64  `json:"position"`
 	AssigneeID   *int64 `json:"assignee_id"`
+	OwnerID      *int64 `json:"owner_id"`
+	Display      string `json:"display"`
+	UpdatedAt    string `json:"updated_at"`
 	AssigneeName string `json:"assignee_name"`
+	OwnerName    string `json:"owner_name"`
 	CustomerID   int64  `json:"customer_id"`
 }
 
+// customer_id 0: a personal list (no project).
 func (q *Queries) GetChecklistWithCustomer(ctx context.Context, id int64) (GetChecklistWithCustomerRow, error) {
 	row := q.db.QueryRowContext(ctx, getChecklistWithCustomer, id)
 	var i GetChecklistWithCustomerRow
@@ -102,14 +263,121 @@ func (q *Queries) GetChecklistWithCustomer(ctx context.Context, id int64) (GetCh
 		&i.TemplateID,
 		&i.Position,
 		&i.AssigneeID,
+		&i.OwnerID,
+		&i.Display,
+		&i.UpdatedAt,
 		&i.AssigneeName,
+		&i.OwnerName,
 		&i.CustomerID,
 	)
 	return i, err
 }
 
+const listChecklistAssigneeIDs = `-- name: ListChecklistAssigneeIDs :many
+SELECT CAST(i.assignee_id AS INTEGER) AS user_id FROM checklist_items i
+WHERE i.checklist_id = ?1 AND i.assignee_id IS NOT NULL
+UNION
+SELECT CAST(c.assignee_id AS INTEGER) FROM checklists c
+WHERE c.id = ?1 AND c.assignee_id IS NOT NULL
+`
+
+// Everyone assigned in a list: to the list itself or to one of its entries.
+func (q *Queries) ListChecklistAssigneeIDs(ctx context.Context, checklistID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listChecklistAssigneeIDs, checklistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChecklistEditors = `-- name: ListChecklistEditors :many
+SELECT u.id, u.name, u.email
+FROM checklist_members m JOIN users u ON u.id = m.user_id
+WHERE m.checklist_id = ? AND m.access IN ('own', 'edit')
+ORDER BY u.name COLLATE NOCASE
+`
+
+type ListChecklistEditorsRow struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// Owner and the users with the access 'edit' of a list (who may be assigned in a personal list).
+func (q *Queries) ListChecklistEditors(ctx context.Context, checklistID int64) ([]ListChecklistEditorsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChecklistEditors, checklistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChecklistEditorsRow{}
+	for rows.Next() {
+		var i ListChecklistEditorsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChecklistShares = `-- name: ListChecklistShares :many
+SELECT u.id, u.name, s.access FROM checklist_shares s JOIN users u ON u.id = s.user_id
+WHERE s.checklist_id = ? ORDER BY u.name COLLATE NOCASE
+`
+
+type ListChecklistSharesRow struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Access string `json:"access"`
+}
+
+func (q *Queries) ListChecklistShares(ctx context.Context, checklistID int64) ([]ListChecklistSharesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChecklistShares, checklistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChecklistSharesRow{}
+	for rows.Next() {
+		var i ListChecklistSharesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Access); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChecklistsByProject = `-- name: ListChecklistsByProject :many
-SELECT c.id, c.project_id, c.title, c.template_id, c.position, c.assignee_id,
+SELECT c.id, c.project_id, c.title, c.template_id, c.position, c.assignee_id, c.display,
        CAST(COALESCE(a.name, '') AS TEXT) AS assignee_name,
        CAST(COUNT(i.id) AS INTEGER) AS total,
        CAST(COUNT(i.done_at) AS INTEGER) AS done,
@@ -124,11 +392,12 @@ ORDER BY c.position, c.id
 
 type ListChecklistsByProjectRow struct {
 	ID           int64  `json:"id"`
-	ProjectID    int64  `json:"project_id"`
+	ProjectID    *int64 `json:"project_id"`
 	Title        string `json:"title"`
 	TemplateID   *int64 `json:"template_id"`
 	Position     int64  `json:"position"`
 	AssigneeID   *int64 `json:"assignee_id"`
+	Display      string `json:"display"`
 	AssigneeName string `json:"assignee_name"`
 	Total        int64  `json:"total"`
 	Done         int64  `json:"done"`
@@ -137,7 +406,7 @@ type ListChecklistsByProjectRow struct {
 
 // Checklists of a project incl. progress (items only, no headings)
 // and latest due date, computed by aggregation.
-func (q *Queries) ListChecklistsByProject(ctx context.Context, projectID int64) ([]ListChecklistsByProjectRow, error) {
+func (q *Queries) ListChecklistsByProject(ctx context.Context, projectID *int64) ([]ListChecklistsByProjectRow, error) {
 	rows, err := q.db.QueryContext(ctx, listChecklistsByProject, projectID)
 	if err != nil {
 		return nil, err
@@ -153,6 +422,7 @@ func (q *Queries) ListChecklistsByProject(ctx context.Context, projectID int64) 
 			&i.TemplateID,
 			&i.Position,
 			&i.AssigneeID,
+			&i.Display,
 			&i.AssigneeName,
 			&i.Total,
 			&i.Done,
@@ -172,7 +442,7 @@ func (q *Queries) ListChecklistsByProject(ctx context.Context, projectID int64) 
 }
 
 const listChecklistsWithProgress = `-- name: ListChecklistsWithProgress :many
-SELECT c.id, c.project_id, c.title,
+SELECT c.id, c.project_id, c.title, c.display, c.owner_id,
        CAST(COUNT(i.id) AS INTEGER) AS total,
        CAST(COUNT(i.done_at) AS INTEGER) AS done,
        CAST(COALESCE(MIN(CASE WHEN i.done_at IS NULL THEN i.due_date END), '') AS TEXT) AS next_due
@@ -187,8 +457,10 @@ ORDER BY c.position, c.id
 
 type ListChecklistsWithProgressRow struct {
 	ID        int64  `json:"id"`
-	ProjectID int64  `json:"project_id"`
+	ProjectID *int64 `json:"project_id"`
 	Title     string `json:"title"`
+	Display   string `json:"display"`
+	OwnerID   *int64 `json:"owner_id"`
 	Total     int64  `json:"total"`
 	Done      int64  `json:"done"`
 	NextDue   string `json:"next_due"`
@@ -208,6 +480,8 @@ func (q *Queries) ListChecklistsWithProgress(ctx context.Context, userID interfa
 			&i.ID,
 			&i.ProjectID,
 			&i.Title,
+			&i.Display,
+			&i.OwnerID,
 			&i.Total,
 			&i.Done,
 			&i.NextDue,
@@ -297,6 +571,90 @@ func (q *Queries) ListItemsByChecklist(ctx context.Context, checklistID int64) (
 	return items, nil
 }
 
+const listLists = `-- name: ListLists :many
+SELECT c.id, c.title, c.display, c.project_id, c.owner_id, c.updated_at,
+       CAST(COALESCE(p.name, '') AS TEXT) AS project_name,
+       CAST(COALESCE(p.customer_id, 0) AS INTEGER) AS customer_id,
+       CAST(COALESCE(o.name, '') AS TEXT) AS owner_name,
+       CAST(EXISTS (SELECT 1 FROM checklist_shares s WHERE s.checklist_id = c.id) AS INTEGER) AS shared,
+       CAST(COALESCE((SELECT m.access FROM checklist_members m WHERE m.checklist_id = c.id AND m.user_id = ?1
+                      ORDER BY m.access = 'own' DESC LIMIT 1), '') AS TEXT) AS membership,
+       CAST((SELECT COUNT(*) FROM checklist_items i WHERE i.checklist_id = c.id AND i.kind = 'item') AS INTEGER) AS total,
+       CAST((SELECT COUNT(i.done_at) FROM checklist_items i WHERE i.checklist_id = c.id AND i.kind = 'item') AS INTEGER) AS done
+FROM checklists c
+LEFT JOIN projects p ON p.id = c.project_id
+LEFT JOIN users o ON o.id = c.owner_id
+WHERE (c.project_id IS NULL
+       AND EXISTS (SELECT 1 FROM checklist_members m WHERE m.checklist_id = c.id AND m.user_id = ?1))
+   OR (c.project_id IS NOT NULL
+       AND (c.assignee_id = ?1 OR c.owner_id = ?1)
+       AND p.status != 'archived'
+       AND (?2 IS NULL
+            OR p.customer_id IN (SELECT m.customer_id FROM memberships m WHERE m.user_id = ?2)))
+ORDER BY c.updated_at DESC, c.id DESC
+`
+
+type ListListsParams struct {
+	Me     int64       `json:"me"`
+	UserID interface{} `json:"user_id"`
+}
+
+type ListListsRow struct {
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	Display     string `json:"display"`
+	ProjectID   *int64 `json:"project_id"`
+	OwnerID     *int64 `json:"owner_id"`
+	UpdatedAt   string `json:"updated_at"`
+	ProjectName string `json:"project_name"`
+	CustomerID  int64  `json:"customer_id"`
+	OwnerName   string `json:"owner_name"`
+	Shared      int64  `json:"shared"`
+	Membership  string `json:"membership"`
+	Total       int64  `json:"total"`
+	Done        int64  `json:"done"`
+}
+
+// The "Lists" of a user: own personal lists, personal lists shared with them,
+// and checklists in (not archived, visible) projects that are assigned to them
+// or that they own (personal lists they linked to a project). Newest change first.
+func (q *Queries) ListLists(ctx context.Context, arg ListListsParams) ([]ListListsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLists, arg.Me, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListListsRow{}
+	for rows.Next() {
+		var i ListListsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Display,
+			&i.ProjectID,
+			&i.OwnerID,
+			&i.UpdatedAt,
+			&i.ProjectName,
+			&i.CustomerID,
+			&i.OwnerName,
+			&i.Shared,
+			&i.Membership,
+			&i.Total,
+			&i.Done,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMyChecklists = `-- name: ListMyChecklists :many
 SELECT c.id, c.title, c.project_id, p.name AS project_name, cu.id AS customer_id, cu.name AS customer_name,
        CAST(COUNT(i.id) AS INTEGER) AS total,
@@ -322,7 +680,7 @@ type ListMyChecklistsParams struct {
 type ListMyChecklistsRow struct {
 	ID           int64  `json:"id"`
 	Title        string `json:"title"`
-	ProjectID    int64  `json:"project_id"`
+	ProjectID    *int64 `json:"project_id"`
 	ProjectName  string `json:"project_name"`
 	CustomerID   int64  `json:"customer_id"`
 	CustomerName string `json:"customer_name"`
@@ -366,10 +724,10 @@ func (q *Queries) ListMyChecklists(ctx context.Context, arg ListMyChecklistsPara
 }
 
 const nextChecklistPosition = `-- name: NextChecklistPosition :one
-SELECT CAST(COALESCE(MAX(position), -1) + 1 AS INTEGER) FROM checklists WHERE project_id = ?
+SELECT CAST(COALESCE(MAX(position), -1) + 1 AS INTEGER) FROM checklists WHERE project_id = ?1
 `
 
-func (q *Queries) NextChecklistPosition(ctx context.Context, projectID int64) (int64, error) {
+func (q *Queries) NextChecklistPosition(ctx context.Context, projectID *int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, nextChecklistPosition, projectID)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -377,21 +735,29 @@ func (q *Queries) NextChecklistPosition(ctx context.Context, projectID int64) (i
 }
 
 const searchChecklists = `-- name: SearchChecklists :many
-SELECT c.id, c.title, c.project_id, p.name AS project_name, p.customer_id, p.status AS project_status
+SELECT c.id, c.title,
+       CAST(COALESCE(c.project_id, 0) AS INTEGER) AS project_id,
+       CAST(COALESCE(p.name, '') AS TEXT) AS project_name,
+       CAST(COALESCE(p.customer_id, 0) AS INTEGER) AS customer_id,
+       CAST(COALESCE(p.status, '') AS TEXT) AS project_status
 FROM checklists c
-JOIN projects p ON p.id = c.project_id
+LEFT JOIN projects p ON p.id = c.project_id
 WHERE instr(lower(c.title), lower(?1)) > 0
-  AND (?2 = '' OR (p.status = 'archived') = (?2 = 'archived'))
-  AND (?3 IS NULL
-       OR p.customer_id IN (SELECT m.customer_id FROM memberships m WHERE m.user_id = ?3))
+  AND ((c.project_id IS NOT NULL
+        AND (?2 = '' OR (p.status = 'archived') = (?2 = 'archived'))
+        AND (?3 IS NULL
+             OR p.customer_id IN (SELECT m.customer_id FROM memberships m WHERE m.user_id = ?3)))
+    OR (c.project_id IS NULL AND ?2 != 'archived'
+        AND EXISTS (SELECT 1 FROM checklist_members m WHERE m.checklist_id = c.id AND m.user_id = ?4)))
 ORDER BY p.status = 'archived', c.title COLLATE NOCASE
 LIMIT 10
 `
 
 type SearchChecklistsParams struct {
-	Needle string      `json:"needle"`
-	Scope  interface{} `json:"scope"`
-	UserID interface{} `json:"user_id"`
+	Needle string        `json:"needle"`
+	Scope  interface{}   `json:"scope"`
+	UserID interface{}   `json:"user_id"`
+	Me     sql.NullInt64 `json:"me"`
 }
 
 type SearchChecklistsRow struct {
@@ -404,8 +770,14 @@ type SearchChecklistsRow struct {
 }
 
 // scope as in SearchProjects; checklists of archived projects come last.
+// Personal lists (project_id 0) of @me or shared with @me are found too (never archived).
 func (q *Queries) SearchChecklists(ctx context.Context, arg SearchChecklistsParams) ([]SearchChecklistsRow, error) {
-	rows, err := q.db.QueryContext(ctx, searchChecklists, arg.Needle, arg.Scope, arg.UserID)
+	rows, err := q.db.QueryContext(ctx, searchChecklists,
+		arg.Needle,
+		arg.Scope,
+		arg.UserID,
+		arg.Me,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -448,14 +820,28 @@ func (q *Queries) SetChecklistAssignee(ctx context.Context, arg SetChecklistAssi
 	return err
 }
 
+const setChecklistDisplay = `-- name: SetChecklistDisplay :exec
+UPDATE checklists SET display = ? WHERE id = ?
+`
+
+type SetChecklistDisplayParams struct {
+	Display string `json:"display"`
+	ID      int64  `json:"id"`
+}
+
+func (q *Queries) SetChecklistDisplay(ctx context.Context, arg SetChecklistDisplayParams) error {
+	_, err := q.db.ExecContext(ctx, setChecklistDisplay, arg.Display, arg.ID)
+	return err
+}
+
 const setChecklistPosition = `-- name: SetChecklistPosition :execrows
 UPDATE checklists SET position = ? WHERE id = ? AND project_id = ?
 `
 
 type SetChecklistPositionParams struct {
-	Position  int64 `json:"position"`
-	ID        int64 `json:"id"`
-	ProjectID int64 `json:"project_id"`
+	Position  int64  `json:"position"`
+	ID        int64  `json:"id"`
+	ProjectID *int64 `json:"project_id"`
 }
 
 func (q *Queries) SetChecklistPosition(ctx context.Context, arg SetChecklistPositionParams) (int64, error) {
@@ -466,8 +852,72 @@ func (q *Queries) SetChecklistPosition(ctx context.Context, arg SetChecklistPosi
 	return result.RowsAffected()
 }
 
+const setChecklistProject = `-- name: SetChecklistProject :exec
+UPDATE checklists SET project_id = ?1, position = ?2
+WHERE id = ?3
+`
+
+type SetChecklistProjectParams struct {
+	ProjectID *int64 `json:"project_id"`
+	Position  int64  `json:"position"`
+	ID        int64  `json:"id"`
+}
+
+// Links a checklist to a project (at the end of its checklists) or, with
+// project_id NULL, makes it a personal list of its owner again.
+func (q *Queries) SetChecklistProject(ctx context.Context, arg SetChecklistProjectParams) error {
+	_, err := q.db.ExecContext(ctx, setChecklistProject, arg.ProjectID, arg.Position, arg.ID)
+	return err
+}
+
+const transferPersonalLists = `-- name: TransferPersonalLists :exec
+UPDATE checklists SET owner_id = ?1
+WHERE owner_id = ?2 AND project_id IS NULL
+`
+
+type TransferPersonalListsParams struct {
+	ToUser   *int64 `json:"to_user"`
+	FromUser *int64 `json:"from_user"`
+}
+
+// Hands the personal lists of a user over to another one. A share with the new
+// owner is dropped first (the owner sees the list anyway).
+func (q *Queries) TransferPersonalLists(ctx context.Context, arg TransferPersonalListsParams) error {
+	_, err := q.db.ExecContext(ctx, transferPersonalLists, arg.ToUser, arg.FromUser)
+	return err
+}
+
+const unassignChecklistItself = `-- name: UnassignChecklistItself :exec
+UPDATE checklists SET assignee_id = NULL WHERE id = ?1 AND assignee_id = ?2
+`
+
+type UnassignChecklistItselfParams struct {
+	ChecklistID int64  `json:"checklist_id"`
+	UserID      *int64 `json:"user_id"`
+}
+
+func (q *Queries) UnassignChecklistItself(ctx context.Context, arg UnassignChecklistItselfParams) error {
+	_, err := q.db.ExecContext(ctx, unassignChecklistItself, arg.ChecklistID, arg.UserID)
+	return err
+}
+
+const unassignChecklistUser = `-- name: UnassignChecklistUser :exec
+UPDATE checklist_items SET assignee_id = NULL WHERE checklist_id = ?1 AND assignee_id = ?2
+`
+
+type UnassignChecklistUserParams struct {
+	ChecklistID int64  `json:"checklist_id"`
+	UserID      *int64 `json:"user_id"`
+}
+
+// A user may no longer be assigned in a list: their entries are unassigned.
+func (q *Queries) UnassignChecklistUser(ctx context.Context, arg UnassignChecklistUserParams) error {
+	_, err := q.db.ExecContext(ctx, unassignChecklistUser, arg.ChecklistID, arg.UserID)
+	return err
+}
+
 const updateChecklistTitle = `-- name: UpdateChecklistTitle :one
-UPDATE checklists SET title = ? WHERE id = ? RETURNING id, project_id, title, template_id, position, assignee_id, created_at
+UPDATE checklists SET title = ? WHERE id = ? RETURNING id, project_id, title, template_id, position, assignee_id, created_at, owner_id, display, updated_at
 `
 
 type UpdateChecklistTitleParams struct {
@@ -486,6 +936,9 @@ func (q *Queries) UpdateChecklistTitle(ctx context.Context, arg UpdateChecklistT
 		&i.Position,
 		&i.AssigneeID,
 		&i.CreatedAt,
+		&i.OwnerID,
+		&i.Display,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

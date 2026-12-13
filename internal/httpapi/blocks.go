@@ -67,3 +67,32 @@ func (v validator) status(s string) string {
 	}
 	return v.text("status", s, 0, 60)
 }
+
+// blockReq: the content fields of a request that creates or changes a
+// checklist or template entry. A missing field (or null) keeps the value.
+type blockReq struct {
+	Kind        *string `json:"kind"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	NoteColor   *string `json:"note_color"`
+	BgColor     *string `json:"bg_color"`
+	Indent      *int64  `json:"indent"`
+	Lang        *string `json:"lang"`
+}
+
+// apply copies the fields that are set onto b.
+func (r blockReq) apply(b *block) {
+	set(&b.Kind, r.Kind)
+	set(&b.Title, r.Title)
+	set(&b.Description, r.Description)
+	set(&b.NoteColor, r.NoteColor)
+	set(&b.BgColor, r.BgColor)
+	set(&b.Indent, r.Indent)
+	set(&b.Lang, r.Lang)
+}
+
+func set[T any](dst *T, v *T) {
+	if v != nil {
+		*dst = *v
+	}
+}

@@ -35,9 +35,10 @@
   const templates = $derived(templatesIndex.list);
 
   const shown = $derived(
-    resolveFavorites(sidebar.favorites, sidebar.customers, templates, {
+    resolveFavorites(sidebar.favorites, sidebar.customers, templates, sidebar.lists, {
       nProjects: (n) => t('overview.nProjects', { n }),
-      nItems: (n) => t('templates.items', { n })
+      nItems: (n) => t('templates.items', { n }),
+      personal: t('lists.personal')
     })
   );
   // only favorites that can be shown take part in the layout
