@@ -8,6 +8,8 @@ Changes until the next release are collected under **Unreleased**.
 
 ## [Unreleased]
 
+## [0.2.6] – 2026-12-15
+
 ### Added
 
 - Lists page: a progress bar left of "5 of 7 done" in the header of a list
@@ -733,7 +735,8 @@ First version.
   JetBrains Mono; no external requests
 - Checkbox left or right, square or round; code block background light grey, dark grey or black
 
-[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/seals187/projectList/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/seals187/projectList/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/seals187/projectList/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/seals187/projectList/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/seals187/projectList/compare/v0.2.2...v0.2.3
