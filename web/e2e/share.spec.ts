@@ -1,6 +1,5 @@
 // Sharing a personal list with an access per person (see GLOSSARY.md "Access").
-import { expect, test } from '@playwright/test';
-import { login, newSimpleList, newUser } from './helpers';
+import { expect, test, login, newSimpleList, newUser } from './helpers';
 
 test('a list shared read only can be seen but not changed', async ({ page, browser }) => {
   const csrf = await login(page.request);

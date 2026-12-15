@@ -1,7 +1,6 @@
 // Page header: the compact layout (Settings → Appearance) and the overview view
 // in the history (going back to "Cards" shows Cards, not the view shown last).
-import { expect, test } from '@playwright/test';
-import { login, newUser } from './helpers';
+import { expect, test, login } from './helpers';
 
 test('going back in the history to the cards view shows the cards view', async ({ page }) => {
   await login(page.request);
@@ -25,9 +24,6 @@ test('compact page header: icons only, filters in a panel applied together', asy
   const csrf = await login(page.request);
   const headers = { 'X-CSRF-Token': csrf };
   for (const name of ['E2E header A', 'E2E header B']) expect((await page.request.post('/api/customers', { headers, data: { name } })).ok()).toBeTruthy();
-  // an own user: the setting is synced per user, other tests (same admin) would write it back
-  const me = await newUser(page.request, csrf, 'admin');
-  await login(page.request, me.email, me.password);
 
   await page.goto('/settings/appearance');
   const toggle = page.getByRole('switch', { name: 'Compact page header' });

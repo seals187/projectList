@@ -8,6 +8,12 @@ Changes until the next release are collected under **Unreleased**.
 
 ## [Unreleased]
 
+### Added
+
+- Lists page: a progress bar left of "5 of 7 done" in the header of a list
+- Lists: a button next to "…" closes or opens all sections at once, and the entries without a section too (a
+  row "3 entries hidden" opens them again); remembered like a single section, on every device
+
 ## [0.2.5] – 2026-12-14
 
 ### Added

@@ -1,7 +1,7 @@
 // "Lists" page: a right click on a list opens the same actions menu as the
 // "…" button of the list.
-import { expect, test, type Page } from '@playwright/test';
-import { login, newSimpleList } from './helpers';
+import { type Page } from '@playwright/test';
+import { expect, test, login, newSimpleList } from './helpers';
 
 const menuItems = (page: Page) => page.getByRole('menu').getByRole('menuitem').allInnerTexts();
 
@@ -10,6 +10,10 @@ test('right click on a list shows the actions menu of its "…" button', async (
   const { id } = await newSimpleList(page.request, csrf, 'E2E right click', [{ kind: 'item', title: 'Brot' }]);
 
   await page.goto(`/lists?id=${id}`);
+  // the header shows a progress bar left of "0 of 1 done"
+  const progress = page.getByTestId('list-progress');
+  await expect(progress).toContainText('0 of 1 done');
+  await expect(progress.locator('[title="0 %"]')).toBeVisible();
   await page.getByTestId('list-menu').click();
   const viaButton = await menuItems(page);
   await page.keyboard.press('Escape');

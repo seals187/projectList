@@ -1,11 +1,31 @@
 // Setup through the HTTP API, so a test spends its clicks on what it checks.
-import { expect, type APIRequestContext } from '@playwright/test';
+// Specs import `test` and `expect` from here: every test runs as an admin of its
+// own, so synced per-user prefs of tests running in parallel never mix.
+import { expect, request as apiRequest, test as base, type APIRequestContext } from '@playwright/test';
 
 const EMAIL = process.env.E2E_EMAIL ?? '';
 const PASSWORD = process.env.E2E_PASSWORD ?? '';
 
-/** Signs the context in (cookie), as the test admin by default; returns its CSRF token for API writes. */
-export async function login(request: APIRequestContext, email = EMAIL, password = PASSWORD): Promise<string> {
+// the current test's own admin (a worker runs one test at a time)
+let me = { email: EMAIL, password: PASSWORD };
+
+export { expect };
+export const test = base.extend<{ ownAdmin: void }>({
+  ownAdmin: [
+    async ({ baseURL }, use) => {
+      const ctx = await apiRequest.newContext({ baseURL });
+      const user = await newUser(ctx, await login(ctx, EMAIL, PASSWORD), 'admin');
+      await ctx.dispose();
+      me = { email: user.email, password: user.password };
+      await use();
+      me = { email: EMAIL, password: PASSWORD };
+    },
+    { auto: true }
+  ]
+});
+
+/** Signs the context in (cookie), as the test's own admin by default; returns its CSRF token for API writes. */
+export async function login(request: APIRequestContext, email = me.email, password = me.password): Promise<string> {
   const r = await request.post('/api/auth/login', { data: { email, password } });
   expect(r.ok(), `login as ${email}`).toBeTruthy();
   return (await r.json()).csrf_token;

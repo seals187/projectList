@@ -96,16 +96,20 @@ export function simpleSections(items: readonly Item[]): SimpleSection[] {
 
 /**
  * Whether a section is collapsed: what the user chose (open), else collapsed
- * exactly when it is complete (isComplete).
+ * exactly when it is complete (isComplete). Entries without a section stay
+ * open unless the user closed them.
  */
 export function sectionCollapsed(s: SimpleSection, open: boolean | undefined): boolean {
-  if (!s.heading) return false;
+  if (!s.heading) return open === false;
   return open === undefined ? isComplete(s) : !open;
 }
 
+/** Key of a section in the pref: its heading id; entries without a section: minus the list id. */
+export const sectionKey = (s: SimpleSection, listId: number): number => (s.heading ? s.heading.id : -listId);
+
 /**
  * Sections the user opened or closed by hand (synced pref "list_sections",
- * heading ids). A section in neither list follows sectionCollapsed's default.
+ * sectionKey). A section in neither list follows sectionCollapsed's default.
  */
 export interface SectionPref {
   open: number[];

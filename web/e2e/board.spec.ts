@@ -1,7 +1,6 @@
 // Board overview: the transparency slider in Settings → Appearance changes the
 // background of the board columns.
-import { expect, test } from '@playwright/test';
-import { login, serverPrefs } from './helpers';
+import { expect, test, login, serverPrefs } from './helpers';
 
 test('the board column transparency slider makes the columns see-through', async ({ page }) => {
   const csrf = await login(page.request);

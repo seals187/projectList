@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterLists, hiddenInSimple, listCategory, myLists, openListCount, parseQuickAdd, parseSectionPref, sectionChoice, sectionCollapsed, setSectionChoice, simpleSections } from './listsModel';
+import { filterLists, hiddenInSimple, listCategory, myLists, openListCount, parseQuickAdd, parseSectionPref, sectionChoice, sectionCollapsed, sectionKey, setSectionChoice, simpleSections } from './listsModel';
 import type { Item, Kind, ListEntry } from './types';
 
 const ME = 1;
@@ -92,6 +92,11 @@ describe('simple display', () => {
     expect(sectionCollapsed(empty, undefined)).toBe(false);
     expect(sectionCollapsed(finished, true)).toBe(false);
     expect(sectionCollapsed(partly, false)).toBe(true);
+    // entries without a section: open unless closed by hand (key: minus the list id)
+    expect(sectionCollapsed(lead, false)).toBe(true);
+    expect(sectionCollapsed(lead, true)).toBe(false);
+    expect(sectionKey(lead, 16)).toBe(-16);
+    expect(sectionKey(partly, 16)).toBe(partly.heading!.id);
   });
 
   it('remembers the sections opened or closed by hand', () => {

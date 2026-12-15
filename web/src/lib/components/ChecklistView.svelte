@@ -22,7 +22,8 @@
   import FavoriteStar from './FavoriteStar.svelte';
   import ConfirmButton from './ConfirmButton.svelte';
   import ChecklistMenu from './ChecklistMenu.svelte';
-  import { menuTargetOfDetail } from '$lib/listsModel';
+  import { menuTargetOfDetail, sectionCollapsed, sectionKey, simpleSections } from '$lib/listsModel';
+  import { sectionOpen, setSectionsOpen } from '$lib/listSectionsPref.svelte';
   import Progress from './Progress.svelte';
   import SaveStatus from './SaveStatus.svelte';
   import AssigneePicker from './AssigneePicker.svelte';
@@ -117,7 +118,27 @@
   const canDelete = $derived(!!data?.can.delete);
   // shared with me: a personal list of someone else
   const sharedBy = $derived(data && personal && data.owner && data.owner.id !== session.user?.id ? data.owner.name : '');
+
+  // a list: open or close all its sections (and the entries without one) at once,
+  // stored like a single section
+  const listSections = $derived(simple && data ? simpleSections(data.checklist.items).map((s) => ({ s, id: sectionKey(s, id) })) : []);
+  const allClosed = $derived(listSections.length > 0 && listSections.every(({ s, id }) => sectionCollapsed(s, sectionOpen(id))));
 </script>
+
+{#snippet sectionsButton()}
+  {#if listSections.length}
+    <button
+      type="button"
+      class="btn-outline px-2!"
+      onclick={() => setSectionsOpen(listSections.map((h) => h.id), allClosed)}
+      title={t(allClosed ? 'ph.expandAll' : 'ph.collapseAll')}
+      aria-label={t(allClosed ? 'ph.expandAll' : 'ph.collapseAll')}
+      aria-expanded={!allClosed}
+      data-testid="list-sections-toggle">
+      <Icon name={allClosed ? 'chevronsUpDown' : 'chevronsDownUp'} size={16} />
+    </button>
+  {/if}
+{/snippet}
 
 {#snippet moreButton()}
   <button
@@ -169,7 +190,9 @@
             <span>{data.shares.length ? t('lists.sharedByMe') : t('lists.personal')}</span><span>·</span>
           {/if}
           {#if embedded}
-            <span>{t('lists.doneOf', progress)}</span>
+            <span class="inline-flex items-center gap-2" data-testid="list-progress">
+              <Progress done={progress.done} total={progress.total} width="w-24" label={false} />{t('lists.doneOf', progress)}
+            </span>
             {#if data.project}<span>· {t('lists.alsoInProject')}</span>{/if}
           {:else}
             <span>{t('lists.simple')} · {t('lists.changed', { when: changed })}</span>
@@ -182,6 +205,7 @@
           <span class="mr-2 w-24"><Progress done={progress.done} total={progress.total} label={false} /></span>
         {/if}
         {@render linkButton()}
+        {@render sectionsButton()}
         {@render moreButton()}
       </div>
     </header>
@@ -190,6 +214,7 @@
       {#snippet actions()}
         <SaveStatus />
         {@render linkButton()}
+        {@render sectionsButton()}
         {@render moreButton()}
       {/snippet}
       {#snippet title()}
@@ -217,7 +242,7 @@
 
   {#key `${data.checklist.id}:${data.checklist.display}`}
     {#if simple}
-      <SimpleList bind:items={data.checklist.items} {ops} {editable} assignees={data.assignees} onerror={() => load(id)} />
+      <SimpleList bind:items={data.checklist.items} listId={id} {ops} {editable} assignees={data.assignees} onerror={() => load(id)} />
     {:else}
       <BlockEditor bind:items={data.checklist.items} {ops} {editable} collapseKey="checklist:{id}" assignees={data.assignees} onerror={() => load(id)} />
     {/if}

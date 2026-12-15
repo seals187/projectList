@@ -1,8 +1,8 @@
 // Calendar and timeline overviews: a project's period spans its days in the
 // calendar, the timeline shows its progress at the start of the bar, a red
 // "today" line, and groups rows.
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { login } from './helpers';
+import { type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, login } from './helpers';
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 

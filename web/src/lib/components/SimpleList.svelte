@@ -5,12 +5,13 @@
   // place. Done entries stay in place (struck through). A section stays open or
   // closed as the user left it (synced pref "list_sections"); without a choice,
   // and when its last entry gets done, it is collapsed once all entries are
-  // done. Sections, order and progress: listsModel.ts.
+  // done. Entries without a section can be closed too (button in the list's
+  // header). Sections, order and progress: listsModel.ts.
   import { tick } from 'svelte';
   import { fmtDate, t } from '$lib/i18n.svelte';
   import { escapeHtml, htmlToText } from '$lib/rich';
   import { sortable } from '$lib/sortable';
-  import { mergeOrder, parseQuickAdd, sectionCollapsed, simpleSections, type SimpleSection } from '$lib/listsModel';
+  import { mergeOrder, parseQuickAdd, sectionCollapsed, sectionKey, simpleSections, type SimpleSection } from '$lib/listsModel';
   import { sectionOpen, setSectionOpen } from '$lib/listSectionsPref.svelte';
   import type { Assignee, Item, Ops } from '$lib/types';
   import Avatar from './Avatar.svelte';
@@ -21,6 +22,7 @@
 
   let {
     items = $bindable(),
+    listId,
     ops,
     editable,
     assignees,
@@ -28,6 +30,7 @@
     onerror
   }: {
     items: Item[];
+    listId: number; // key of the entries without a section (sectionKey)
     ops: Ops<Item>;
     editable: boolean;
     assignees: Assignee[];
@@ -36,7 +39,7 @@
   } = $props();
 
   const sections = $derived(simpleSections(items));
-  const isCollapsed = (s: SimpleSection) => sectionCollapsed(s, s.heading ? sectionOpen(s.heading.id) : undefined);
+  const isCollapsed = (s: SimpleSection) => sectionCollapsed(s, sectionOpen(sectionKey(s, listId)));
 
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
@@ -193,7 +196,7 @@
   const dueLabel = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: '2-digit' });
 
   function toggleSection(s: SimpleSection) {
-    if (s.heading) setSectionOpen(s.heading.id, isCollapsed(s));
+    setSectionOpen(sectionKey(s, listId), isCollapsed(s));
   }
 </script>
 
@@ -308,6 +311,13 @@
             {/if}
           </li>
         {/each}
+      {:else if !sec.heading}
+        <!-- entries without a section, closed: one row to open them again -->
+        <li>
+          <button type="button" class="flex items-center gap-1.5 px-1 py-1.5 text-[13px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200" onclick={() => toggleSection(sec)} aria-expanded="false" data-testid="list-hidden-entries">
+            <Icon name="chevronDown" size={13} class="-rotate-90" />{t('lists.hiddenEntries', { done: sec.done, total: sec.total })}
+          </button>
+        </li>
       {/if}
     {/each}
   </ul>

@@ -1,7 +1,6 @@
 // Simple display of a list: due date picker and sections that remember being
 // open or closed per user, on every device.
-import { expect, test } from '@playwright/test';
-import { login, newSimpleList, serverPrefs } from './helpers';
+import { expect, test, login, newSimpleList, serverPrefs } from './helpers';
 
 test('the row menu opens the date picker and saves the due date', async ({ page }) => {
   // count showPicker() calls: headless Chromium shows no picker to look at
@@ -66,4 +65,47 @@ test('a section collapses when done and stays as the user left it, on another de
   await page.reload();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('checkbox', { name: 'Kocher' })).toBeVisible();
+});
+
+test('the button next to "…" closes and opens all sections of a list', async ({ page }) => {
+  const csrf = await login(page.request);
+  const { id } = await newSimpleList(page.request, csrf, 'E2E all sections', [
+    { kind: 'h1', title: 'Obst' },
+    { kind: 'item', title: 'Apfel' },
+    { kind: 'h1', title: 'Gemüse' },
+    { kind: 'item', title: 'Karotte' }
+  ]);
+
+  await page.goto(`/lists?id=${id}`);
+  const toggle = page.getByTestId('list-sections-toggle');
+  await expect(page.getByText('Apfel')).toBeVisible();
+  await expect(toggle).toHaveAttribute('title', 'Collapse all');
+  await toggle.click();
+  await expect(page.getByText('Apfel')).toHaveCount(0);
+  await expect(page.getByText('Karotte')).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('title', 'Expand all');
+  await toggle.click();
+  await expect(page.getByText('Apfel')).toBeVisible();
+  await expect(page.getByText('Karotte')).toBeVisible();
+});
+
+test('a list without sections can be closed and opened too', async ({ page }) => {
+  const csrf = await login(page.request);
+  const { id } = await newSimpleList(page.request, csrf, 'E2E no sections', [
+    { kind: 'item', title: 'Brot' },
+    { kind: 'item', title: 'Butter' }
+  ]);
+
+  await page.goto(`/lists?id=${id}`);
+  await expect(page.getByText('Butter')).toBeVisible();
+  await page.getByTestId('list-sections-toggle').click();
+  await expect(page.getByText('Butter')).toHaveCount(0);
+  await expect(page.getByTestId('list-hidden-entries')).toHaveText('2 entries hidden (0 done)');
+  // stays closed after a reload (synced pref)
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByTestId('list-hidden-entries')).toBeVisible();
+  await page.getByTestId('list-hidden-entries').click();
+  await expect(page.getByText('Butter')).toBeVisible();
+  await expect(page.getByTestId('list-sections-toggle')).toHaveAttribute('title', 'Collapse all');
 });

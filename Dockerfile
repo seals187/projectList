@@ -10,10 +10,13 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY web/ ./
-# type check (also runs the type-level contract checks) and unit/component
-# tests (Vitest); a failure stops the build
-RUN npx svelte-kit sync && npm run check -- --threshold error && npm test
 RUN npm run build
+
+# type check (also runs the type-level contract checks) and unit/component
+# tests (Vitest): only for the "test" target (CI), so building the image (the
+# local container, scripts/test-e2e.sh) does not repeat scripts/test-web.sh
+FROM web AS web-test
+RUN npx svelte-kit sync && npm run check -- --threshold error && npm test && touch /web/.tested
 
 # ---- 2) Go build (no CGO, frontend embedded) -------------------------------
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
@@ -26,6 +29,8 @@ COPY --from=web /web/build ./web/build
 
 # Tests: docker build --target test .
 FROM build AS test
+# the frontend checks must pass too
+COPY --from=web-test /web/.tested /tmp/web-tested
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     test -z "$(gofmt -l .)" || { echo "not gofmt-formatted:"; gofmt -l .; exit 1; }; \
     go vet ./... && go test ./...
